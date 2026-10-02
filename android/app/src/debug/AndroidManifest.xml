@@ -21,6 +21,11 @@
             android:name=".bench.TranscriberCheckActivity"
             android:exported="true"
             android:label="RudariFlow transcriber check" />
+        <!-- am start -n com.rudariflow.voice/.bench.ShortClipCheckActivity -->
+        <activity
+            android:name=".bench.ShortClipCheckActivity"
+            android:exported="true"
+            android:label="RudariFlow short clip check" />
     </application>
 
 </manifest>

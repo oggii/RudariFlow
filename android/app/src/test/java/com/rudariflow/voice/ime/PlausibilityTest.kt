@@ -72,4 +72,30 @@ class PlausibilityTest {
         assertFalse(Plausibility.isNonSpeech("Hallo zusammen."))
         assertFalse(Plausibility.isNonSpeech("(siehe oben) und weiter"))
     }
+
+    @Test
+    fun decoderLoopsLookRepetitive() {
+        // Seen on the phone with a too-small trimmed window.
+        assertTrue(Plausibility.looksRepetitive("Hallo Anna Hallo Anna Hallo Anna"))
+        assertTrue(Plausibility.looksRepetitive("Hi Mark! Hi Mark!"))
+        assertTrue(Plausibility.looksRepetitive("Hallo, Anna! Hallo, Anna!"))
+        assertTrue(
+            Plausibility.looksRepetitive(
+                "Hallo Anna, ich komme heute etwa ... Hallo Anna, ich komme heute etwa ... Hallo Anna, ich komme heute etwa ...",
+            ),
+        )
+        assertTrue(Plausibility.looksRepetitive("Lass mir was was was was für dich"))
+        assertTrue(Plausibility.looksRepetitive("Okay. Ich gehe jetzt nach Hause, nach Hause."))
+    }
+
+    @Test
+    fun ordinarySpeechIsNotRepetitive() {
+        assertFalse(Plausibility.looksRepetitive("Hallo Anna, ich komme heute etwas später nach Hause."))
+        assertFalse(Plausibility.looksRepetitive("Nein, nein, nein."))
+        assertFalse(Plausibility.looksRepetitive("Bye bye!"))
+        assertFalse(Plausibility.looksRepetitive("Danke dir!"))
+        assertFalse(Plausibility.looksRepetitive("Hi Mark."))
+        assertFalse(Plausibility.looksRepetitive(""))
+        assertFalse(Plausibility.looksRepetitive("Das ist gut, und das ist auch gut."))
+    }
 }

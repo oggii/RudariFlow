@@ -71,4 +71,17 @@ class PanelLogicTest {
         assertNull(PanelLogic.pickModel(listOf("readme.txt")))
         assertNull(PanelLogic.pickModel(emptyList()))
     }
+
+    @Test
+    fun modelFreedOnRealMemoryPressureOnly() {
+        // Levels of ComponentCallbacks2: RUNNING_MODERATE 5, RUNNING_LOW 10, RUNNING_CRITICAL 15,
+        // UI_HIDDEN 20, BACKGROUND 40, MODERATE 60, COMPLETE 80.
+        assertFalse(PanelLogic.freeModelOnTrim(5))
+        assertTrue(PanelLogic.freeModelOnTrim(10))
+        assertTrue(PanelLogic.freeModelOnTrim(15))
+        assertFalse(PanelLogic.freeModelOnTrim(20)) // the panel just hid: the idle timer decides
+        assertFalse(PanelLogic.freeModelOnTrim(40)) // the process went to the background
+        assertTrue(PanelLogic.freeModelOnTrim(60))
+        assertTrue(PanelLogic.freeModelOnTrim(80))
+    }
 }
