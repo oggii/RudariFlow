@@ -40,4 +40,5 @@
     <string name="setup_ime_done">RudariFlow Sprache ist eingeschaltet</string>
     <string name="setup_test_step">3. Ausprobieren: ins Feld tippen, dann die Mikrofontaste der Tastatur</string>
     <string name="setup_test_hint">Testfeld</string>
+    <string name="setup_switch_back">Nach jedem Diktat zur vorherigen Tastatur zurückkehren</string>
 </resources>

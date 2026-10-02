@@ -8,7 +8,7 @@ data class PrefsData(
     val language: String = "auto",
     val autoStart: Boolean = true,
     val autoStopSeconds: Int = 0,
-    val switchBack: Boolean = true,
+    val switchBack: Boolean = false,
     val dictionary: List<String> = emptyList(),
     val replacements: List<Replacement> = emptyList(),
 ) {

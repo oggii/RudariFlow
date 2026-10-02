@@ -10,7 +10,7 @@ class PrefsJsonTest {
         assertEquals("auto", d.language)
         assertEquals(true, d.autoStart)
         assertEquals(0, d.autoStopSeconds)
-        assertEquals(true, d.switchBack)
+        assertEquals(false, d.switchBack) // the panel stays for the next dictation
         assertEquals(emptyList<String>(), d.dictionary)
         assertEquals(emptyList<Replacement>(), d.replacements)
     }

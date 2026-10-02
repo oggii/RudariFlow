@@ -14,9 +14,11 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import com.rudariflow.voice.R
 import com.rudariflow.voice.ime.VoiceImeService
+import com.rudariflow.voice.text.Prefs
 
 /**
  * Minimal setup screen: microphone permission, keyboard settings, a test
@@ -60,6 +62,19 @@ class SetupActivity : Activity() {
             minLines = 3
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(8)
+        })
+
+        // Off by default: the panel stays for the next dictation. (Placeholder until the settings screen.)
+        val prefs = Prefs(this)
+        column.addView(Switch(this).apply {
+            text = getString(R.string.setup_switch_back)
+            setTextColor(getColor(R.color.rf_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            isChecked = prefs.switchBack
+            setOnCheckedChangeListener { _, on -> prefs.switchBack = on }
+            minHeight = dp(48)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(28)
         })
 
         setContentView(ScrollView(this).apply {
