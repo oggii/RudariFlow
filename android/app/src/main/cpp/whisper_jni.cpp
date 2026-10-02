@@ -10,6 +10,8 @@
 #include <android/log.h>
 
 #include <atomic>
+#include <cstdint>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -25,7 +27,43 @@ struct Engine {
     whisper_context *ctx = nullptr;
     std::atomic<bool> abort{false};
     std::string last_language;
+
+    // Time budget of the running transcription (CLOCK_MONOTONIC ms, 0 = none).
+    int64_t deadline_ms = 0;
+    bool timed_out = false;
+
+    // Statistics of the last transcription (see nativeLastStats).
+    int passes = 0;        // decoder passes: 1 + temperature fallbacks
+    int steps = 0;         // tokens sampled over all passes
+    int last_pass_tokens = 0;
 };
+
+int64_t now_ms() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+
+// ggml checks this between graph nodes: the user's cancel or the time budget.
+bool should_abort(void *data) {
+    auto *engine = static_cast<Engine *>(data);
+    if (engine->abort.load()) return true;
+    if (engine->deadline_ms > 0 && now_ms() > engine->deadline_ms) {
+        engine->timed_out = true;
+        return true;
+    }
+    return false;
+}
+
+// Called once per sampled token: counts decoder passes (a temperature
+// fallback starts over with no tokens) and tokens, without changing logits.
+void count_tokens(whisper_context *, whisper_state *, const whisper_token_data *, int n_tokens, float *,
+                  void *data) {
+    auto *engine = static_cast<Engine *>(data);
+    if (n_tokens == 0) engine->passes++;
+    engine->steps++;
+    engine->last_pass_tokens = n_tokens + 1;
+}
 
 // whisper.cpp and ggml log through here into logcat (debug chatter dropped).
 void log_to_logcat(ggml_log_level level, const char *text, void *) {
@@ -136,12 +174,18 @@ JNIEXPORT jstring JNICALL
 Java_com_rudariflow_voice_whisper_WhisperNative_nativeTranscribe(JNIEnv *env, jclass, jlong handle,
                                                                jfloatArray pcm16k, jstring jlang,
                                                                jstring jprompt, jint threads,
-                                                               jint audio_ctx) {
+                                                               jint audio_ctx, jint max_tokens,
+                                                               jfloat temperature_inc, jint budget_ms) {
     auto *engine = reinterpret_cast<Engine *>(handle);
     if (engine == nullptr || engine->ctx == nullptr) return nullptr;
     whisper_context *ctx = engine->ctx;
     engine->abort = false;
     engine->last_language.clear();
+    engine->timed_out = false;
+    engine->passes = 0;
+    engine->steps = 0;
+    engine->last_pass_tokens = 0;
+    engine->deadline_ms = budget_ms > 0 ? now_ms() + budget_ms : 0;
 
     const jsize n = env->GetArrayLength(pcm16k);
     std::vector<float> pcm(static_cast<size_t>(n));
@@ -163,6 +207,11 @@ Java_com_rudariflow_voice_whisper_WhisperNative_nativeTranscribe(JNIEnv *env, jc
     params.single_segment = false;
     params.suppress_nst = true;
     params.temperature = 0.0f;
+    // Whisper reruns the decoder at temperature +inc (up to 1.0) when a pass
+    // fails its thresholds; 0 = a single greedy pass.
+    params.temperature_inc = temperature_inc > 0.0f ? temperature_inc : 0.0f;
+    // Tokens per 30 s window (0 = whisper's own limit, about 220).
+    params.max_tokens = max_tokens > 0 ? max_tokens : 0;
     params.greedy.best_of = 1;
     // 0 = the full 30 s window; less encodes only the start of it (faster).
     params.audio_ctx = audio_ctx > 0 ? audio_ctx : 0;
@@ -171,14 +220,18 @@ Java_com_rudariflow_voice_whisper_WhisperNative_nativeTranscribe(JNIEnv *env, jc
     params.print_realtime = false;
     params.print_timestamps = false;
     params.initial_prompt = prompt.empty() ? nullptr : prompt.c_str();
-    params.abort_callback = [](void *data) {
-        return static_cast<Engine *>(data)->abort.load();
-    };
+    params.abort_callback = should_abort;
     params.abort_callback_user_data = engine;
+    params.logits_filter_callback = count_tokens;
+    params.logits_filter_callback_user_data = engine;
 
     whisper_reset_timings(ctx);
-    if (whisper_full(ctx, params, pcm.data(), n) != 0) {
-        LOGE("whisper_full failed");
+    const int rc = whisper_full(ctx, params, pcm.data(), n);
+    engine->deadline_ms = 0;
+    if (rc != 0) {
+        if (engine->timed_out) LOGI("whisper_full stopped: time budget of %d ms used up", budget_ms);
+        else if (engine->abort.load()) LOGI("whisper_full aborted");
+        else LOGE("whisper_full failed (%d)", rc);
         return nullptr;
     }
     engine->last_language = whisper_lang_str(whisper_full_lang_id(ctx));
@@ -195,6 +248,22 @@ JNIEXPORT jstring JNICALL
 Java_com_rudariflow_voice_whisper_WhisperNative_nativeLastLanguage(JNIEnv *env, jclass, jlong handle) {
     auto *engine = reinterpret_cast<Engine *>(handle);
     return env->NewStringUTF(engine ? engine->last_language.c_str() : "");
+}
+
+// [passes, tokens over all passes, tokens of the last pass, timed out (0/1)]
+JNIEXPORT jintArray JNICALL
+Java_com_rudariflow_voice_whisper_WhisperNative_nativeLastStats(JNIEnv *env, jclass, jlong handle) {
+    auto *engine = reinterpret_cast<Engine *>(handle);
+    jint values[4] = {0, 0, 0, 0};
+    if (engine) {
+        values[0] = engine->passes;
+        values[1] = engine->steps;
+        values[2] = engine->last_pass_tokens;
+        values[3] = engine->timed_out ? 1 : 0;
+    }
+    jintArray out = env->NewIntArray(4);
+    env->SetIntArrayRegion(out, 0, 4, values);
+    return out;
 }
 
 JNIEXPORT void JNICALL

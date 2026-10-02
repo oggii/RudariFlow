@@ -1,5 +1,6 @@
 package com.rudariflow.voice.ime
 
+import android.content.ComponentCallbacks2
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
@@ -33,6 +34,19 @@ object PanelLogic {
             EditorInfo.IME_ACTION_NONE, EditorInfo.IME_ACTION_UNSPECIFIED -> null
             else -> action
         }
+    }
+
+    /**
+     * Whether an onTrimMemory [level] frees the model at once. UI_HIDDEN and
+     * BACKGROUND are routine after the panel hides (the process just went to
+     * the background; the 5-minute idle release covers that); real memory
+     * pressure (RUNNING_LOW and up, or the process far down the cached list)
+     * frees it now.
+     */
+    @Suppress("DEPRECATION")
+    fun freeModelOnTrim(level: Int): Boolean = when (level) {
+        ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> false
+        else -> level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
     }
 
     /** Elapsed recording time as "0:07" / "1:05". */

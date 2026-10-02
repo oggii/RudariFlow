@@ -17,9 +17,36 @@ data class Transcript(
     val millis: Long,
     /** Encoder context used (1500 = the full 30 s window). */
     val audioCtx: Int,
+    /** Decoder passes: 1, plus one per temperature fallback. */
+    val passes: Int = 1,
+    /** Tokens sampled over all passes. */
+    val tokens: Int = 0,
+    /** Tokens of the pass that produced [text]. */
+    val lastPassTokens: Int = 0,
 )
 
-class WhisperException(message: String) : Exception(message)
+/** How one transcription decodes. */
+data class DecodeOptions(
+    /** Encoder context (1500 = the full 30 s window). */
+    val audioCtx: Int,
+    /** Tokens per 30 s window; 0 = whisper's own limit (about 220). */
+    val maxTokens: Int = 0,
+    /** Whisper's temperature fallback step; 0 = a single greedy pass. */
+    val temperatureInc: Float = WHISPER_TEMPERATURE_INC,
+    /** Stop after this many ms with [WhisperBudgetException]; 0 = no limit. */
+    val budgetMs: Int = 0,
+) {
+    companion object {
+        /** whisper.cpp's default: rerun at 0.2, 0.4 … 1.0 when a pass fails its thresholds. */
+        const val WHISPER_TEMPERATURE_INC = 0.2f
+    }
+}
+
+open class WhisperException(message: String) : Exception(message)
+
+/** The transcription ran past its [DecodeOptions.budgetMs] and was stopped. */
+class WhisperBudgetException(val millis: Long, val tokens: Int) :
+    WhisperException("Time budget used up after $millis ms ($tokens tokens)")
 
 /**
  * The whisper.cpp model, loaded once and used from one worker thread: every
@@ -56,7 +83,8 @@ class WhisperEngine : AutoCloseable {
      * Transcribes 16 kHz mono samples in [-1, 1]. [language]: "de", "en" or
      * "auto" (German or English only). [prompt]: whisper's initial prompt
      * (dictionary words), may be empty. [trimContext]: encode only as much of
-     * the 30 s window as the audio needs (see [audioCtxFor]).
+     * the 30 s window as the audio needs (see [DecodePolicy.audioCtxFor]).
+     * Whisper's stock decoding otherwise (temperature fallback, no token cap).
      */
     fun transcribe(
         pcm16k: FloatArray,
@@ -64,18 +92,41 @@ class WhisperEngine : AutoCloseable {
         prompt: String = "",
         threads: Int = DEFAULT_THREADS,
         trimContext: Boolean = true,
+    ): Transcript = transcribe(
+        pcm16k, language, prompt,
+        DecodeOptions(if (trimContext) DecodePolicy.audioCtxFor(pcm16k.size) else FULL_AUDIO_CTX),
+        threads,
+    )
+
+    /** Like the above with explicit [options]; throws [WhisperBudgetException] when the budget runs out. */
+    fun transcribe(
+        pcm16k: FloatArray,
+        language: String,
+        prompt: String,
+        options: DecodeOptions,
+        threads: Int = DEFAULT_THREADS,
     ): Transcript = onWorker {
         val h = handle
         if (h == 0L) throw WhisperException("No model loaded")
-        val audioCtx = if (trimContext) audioCtxFor(pcm16k.size) else FULL_AUDIO_CTX
         val start = SystemClock.elapsedRealtime()
-        val text = WhisperNative.nativeTranscribe(h, pcm16k, language, prompt, threads, audioCtx)
-            ?: throw WhisperException("Transcription failed")
+        val text = WhisperNative.nativeTranscribe(
+            h, pcm16k, language, prompt, threads,
+            options.audioCtx, options.maxTokens, options.temperatureInc, options.budgetMs,
+        )
+        val millis = SystemClock.elapsedRealtime() - start
+        val stats = WhisperNative.nativeLastStats(h)
+        if (text == null) {
+            if (stats[3] != 0) throw WhisperBudgetException(millis, stats[1])
+            throw WhisperException("Transcription failed")
+        }
         Transcript(
             text = text.trim(),
             language = WhisperNative.nativeLastLanguage(h),
-            millis = SystemClock.elapsedRealtime() - start,
-            audioCtx = audioCtx,
+            millis = millis,
+            audioCtx = options.audioCtx,
+            passes = stats[0],
+            tokens = stats[1],
+            lastPassTokens = stats[2],
         )
     }
 
@@ -118,21 +169,7 @@ class WhisperEngine : AutoCloseable {
         const val DEFAULT_THREADS = 4
 
         /** Encoder positions of the full 30 s window (50 per second). */
-        const val FULL_AUDIO_CTX = 1500
-
-        /** Extra encoder positions after the end of the audio (about 1.3 s). */
-        const val AUDIO_CTX_PAD = 64
-
-        /**
-         * Encoder context for [samples] at 16 kHz: the audio plus [AUDIO_CTX_PAD],
-         * rounded up to a multiple of 64; the full window from about 28 s on (the
-         * decoder skips the rest of the window, so it must cover all the audio).
-         */
-        fun audioCtxFor(samples: Int): Int {
-            val positions = (samples + 319) / 320 + AUDIO_CTX_PAD
-            val rounded = (positions + 63) / 64 * 64
-            return if (rounded >= FULL_AUDIO_CTX) FULL_AUDIO_CTX else rounded
-        }
+        const val FULL_AUDIO_CTX = DecodePolicy.FULL_AUDIO_CTX
 
         val systemInfo: String get() = WhisperNative.nativeSystemInfo()
     }

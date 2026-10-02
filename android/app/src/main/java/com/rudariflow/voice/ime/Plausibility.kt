@@ -40,6 +40,30 @@ object Plausibility {
     }
 
     /**
+     * True when the text repeats itself back to back the way Whisper's decoder
+     * loops ("Hallo Anna Hallo Anna Hallo Anna", "Hi Mark! Hi Mark!"): a phrase
+     * of 2+ words said twice in a row, or one word 4+ times. Punctuation and
+     * case are ignored. "nein nein nein" or "bye bye" stay speech.
+     */
+    fun looksRepetitive(text: String): Boolean {
+        val words = text.lowercase().split(WS)
+            .map { w -> w.filter { it.isLetterOrDigit() } }
+            .filter { it.isNotEmpty() }
+        val n = words.size
+        for (len in 1..n / 2) {
+            val needed = if (len == 1) 4 else 2
+            for (start in 0..n - len * needed) {
+                var reps = 1
+                while (start + (reps + 1) * len <= n &&
+                    (0 until len).all { words[start + reps * len + it] == words[start + it] }
+                ) reps++
+                if (reps >= needed) return true
+            }
+        }
+        return false
+    }
+
+    /**
      * True for Whisper's sound annotations instead of words: the whole text in
      * brackets or asterisks ("[Music]", "(Applaus)", "*Musik*"), or no letters
      * or digits at all ("...").

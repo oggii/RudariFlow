@@ -16,14 +16,11 @@ import com.rudariflow.voice.text.TextInserter
  *   adb shell am start -n com.rudariflow.voice/.bench.TranscriberCheckActivity --es language auto
  */
 class TranscriberCheckActivity : Activity() {
-    private var transcriber: Transcriber? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val language = intent.getStringExtra("language") ?: "auto"
-        val t = Transcriber(assets)
-        transcriber = t
+        val t = Transcriber.get(applicationContext)
         val clips = assets.list("clips").orEmpty().filter { it.endsWith(".wav") }.sorted().map { name ->
             name to WavReader.read(assets.open("clips/$name").use { it.readBytes() }).samples
         } + listOf("silence-3s" to FloatArray(48_000))
@@ -46,11 +43,6 @@ class TranscriberCheckActivity : Activity() {
             }
         }
         next(0)
-    }
-
-    override fun onDestroy() {
-        transcriber?.close()
-        super.onDestroy()
     }
 
     private companion object {

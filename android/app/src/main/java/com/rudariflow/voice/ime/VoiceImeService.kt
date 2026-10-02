@@ -2,7 +2,6 @@ package com.rudariflow.voice.ime
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
@@ -31,7 +30,11 @@ import com.rudariflow.voice.text.TextInserter
 /**
  * The voice keyboard. The AOSP keyboard's mic key switches here (see
  * res/xml/method.xml); the panel listens at once, Whisper transcribes on the
- * phone, the text goes into the field and the previous keyboard comes back.
+ * phone and the text goes into the field. The panel then waits for the next
+ * dictation (or, with the switchBack setting, the previous keyboard returns).
+ *
+ * Android destroys this service whenever another keyboard takes over, so the
+ * model lives in the process-wide [Transcriber], not here.
  */
 class VoiceImeService : InputMethodService(), Recorder.Listener {
     private lateinit var prefs: Prefs
@@ -51,19 +54,21 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     private var lastShownSecond = -1L
     private var stopReason: Recorder.StopReason? = null
 
-    private val unloadModel = Runnable { transcriber.unload() }
+    /** The dictation this panel is waiting for (state TRANSCRIBING). */
+    private var job: Transcriber.Job? = null
 
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         recorder = Recorder(this)
-        transcriber = Transcriber(assets)
+        transcriber = Transcriber.get(this)
     }
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        stopAll("keyboard closed")
         recorder.cancel()
-        transcriber.close()
+        transcriber.onPanelHidden()
         super.onDestroy()
     }
 
@@ -123,8 +128,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        main.removeCallbacks(unloadModel)
-        transcriber.preload()
+        transcriber.onPanelShown()
         updateEnterKey(info)
         updateLanguageChip()
         if (state == PanelState.LISTENING || state == PanelState.TRANSCRIBING) return
@@ -134,7 +138,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     override fun onWindowShown() {
         super.onWindowShown()
         windowVisible = true
-        main.removeCallbacks(unloadModel)
+        transcriber.onPanelShown()
         val info = currentInputEditorInfo
         if (prefs.autoStart && state != PanelState.LISTENING && state != PanelState.TRANSCRIBING &&
             canRecord(info)
@@ -144,27 +148,15 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     override fun onWindowHidden() {
         super.onWindowHidden()
         windowVisible = false
-        stopAll()
-        scheduleUnload()
+        stopAll("keyboard hidden")
+        transcriber.onPanelHidden()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         // The field is gone or another one takes over: a running dictation belongs to the old one.
-        stopAll()
-        if (!windowVisible) scheduleUnload()
-    }
-
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        // UI_HIDDEN is normal after hiding: the 5-minute timer handles it. Real memory pressure frees now.
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
-            !windowVisible && state != PanelState.TRANSCRIBING
-        ) {
-            Log.i(TAG, "onTrimMemory($level): freeing the model")
-            main.removeCallbacks(unloadModel)
-            transcriber.unload()
-        }
+        stopAll("left the text field")
+        if (!windowVisible) transcriber.onPanelHidden()
     }
 
     // ---- dictation --------------------------------------------------------------
@@ -175,7 +167,8 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
                 if (canRecord(currentInputEditorInfo)) startListening() else showReady(currentInputEditorInfo)
             }
             PanelState.LISTENING -> recorder.stop(Recorder.StopReason.USER)
-            PanelState.TRANSCRIBING -> Unit
+            // One dictation at a time: the button shows the spinner and takes no new recording.
+            PanelState.TRANSCRIBING -> Log.i(TAG, "mic tap ignored: still transcribing")
         }
     }
 
@@ -217,13 +210,15 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         setState(PanelState.TRANSCRIBING)
         val ready = transcriber.modelState == Transcriber.ModelState.LOADED
         setStatus(getString(if (ready) R.string.status_transcribing else R.string.status_loading_model))
-        transcriber.transcribe(
+        var mine: Transcriber.Job? = null
+        mine = transcriber.transcribe(
             pcm,
             prefs.language,
             Dictionary.prompt(prefs.dictionary),
-            onStarted = { if (state == PanelState.TRANSCRIBING) setStatus(getString(R.string.status_transcribing)) },
-            onDone = ::onTranscribed,
+            onStarted = { if (job === mine && state == PanelState.TRANSCRIBING) setStatus(getString(R.string.status_transcribing)) },
+            onDone = { outcome -> onTranscribed(mine, outcome) },
         )
+        job = mine
     }
 
     override fun onMicError(detail: String) {
@@ -232,8 +227,13 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         showError(R.string.status_mic_busy)
     }
 
-    private fun onTranscribed(outcome: Transcriber.Outcome) {
-        if (state != PanelState.TRANSCRIBING) return
+    private fun onTranscribed(from: Transcriber.Job?, outcome: Transcriber.Outcome) {
+        if (from !== job || state != PanelState.TRANSCRIBING) {
+            // Not expected (a cancelled job delivers nothing), but never drop a result without a trace.
+            Log.w(TAG, "DICTATION #${from?.id} result dropped: panel state $state, waiting for #${job?.id}")
+            return
+        }
+        job = null
         when (outcome) {
             is Transcriber.Outcome.Text -> {
                 if (!insert(outcome.text, outcome.language)) {
@@ -257,7 +257,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
 
     /** Replacements, spacing and capitals, then commit. False when nothing was inserted. */
     private fun insert(text: String, language: String): Boolean {
-        val ic = currentInputConnection ?: return false
+        val ic = currentInputConnection ?: return false.also { Log.w(TAG, "no input connection: result not inserted") }
         val replaced = Replacements.apply(text, Replacements.withVariables(prefs.replacements, german = language == "de"))
         val before = ic.getTextBeforeCursor(CONTEXT_CHARS, 0)?.toString().orEmpty()
         val out = TextInserter.prepare(before, replaced)
@@ -268,19 +268,18 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         return true
     }
 
-    /** Ends a recording or transcription without a result and releases the microphone. */
-    private fun stopAll() {
-        if (state == PanelState.LISTENING) recorder.cancel()
-        if (state == PanelState.TRANSCRIBING) transcriber.cancel()
+    /** Ends a recording or transcription without a result (logged with [reason]) and releases the microphone. */
+    private fun stopAll(reason: String) {
+        if (state == PanelState.LISTENING) {
+            Log.i(TAG, "recording cancelled: $reason")
+            recorder.cancel()
+        }
+        job?.let { transcriber.cancel(it, reason) }
+        job = null
         if (state == PanelState.LISTENING || state == PanelState.TRANSCRIBING) {
             setState(PanelState.IDLE)
             setStatus(getString(R.string.status_idle))
         }
-    }
-
-    private fun scheduleUnload() {
-        main.removeCallbacks(unloadModel)
-        main.postDelayed(unloadModel, KEEP_MODEL_MS)
     }
 
     // ---- keys ---------------------------------------------------------------------
@@ -451,9 +450,6 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
 
     private companion object {
         const val TAG = "RFIme"
-
-        /** The model stays loaded this long after the panel hides. */
-        const val KEEP_MODEL_MS = 5 * 60 * 1000L
 
         /** Text before the cursor read for spacing and capitals. */
         const val CONTEXT_CHARS = 200
