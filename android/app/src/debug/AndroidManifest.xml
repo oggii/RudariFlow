@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug builds only: keeps the CPU awake during a benchmark run. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <!-- Started over adb: am start -n com.rudariflow.voice/.bench.BenchmarkActivity -->
+        <activity
+            android:name=".bench.BenchmarkActivity"
+            android:exported="true"
+            android:label="RudariFlow benchmark" />
+    </application>
+
+</manifest>
