@@ -18,7 +18,7 @@ import java.util.Locale
  * name's first two letters). Start over adb:
  *
  *   adb shell am start -n com.rudariflow.voice/.bench.BenchmarkActivity \
- *       --es model models/ggml-small-q5_1.bin --es threads 4,2,6,8 --ei runs 2 \
+ *       --es model models/ggml-small-q8_0.bin --es threads 4,2,6,8 --ei runs 2 \
  *       --es modes fixed,auto,fixed-full
  *
  * Modes: "fixed" = the clip's language, "auto" = German/English detection;
@@ -135,6 +135,6 @@ class BenchmarkActivity : Activity() {
 
     companion object {
         private const val TAG = "RFBench"
-        private const val DEFAULT_MODEL = "models/ggml-small-q5_1.bin"
+        private const val DEFAULT_MODEL = "models/ggml-small-q8_0.bin"
     }
 }

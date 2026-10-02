@@ -7,17 +7,22 @@
 # Fetches (both git-ignored, verified by SHA-256):
 #   whisper.cpp v1.8.3 source -> android\app\src\main\cpp\whisper.cpp
 #                                with patches\android-whisper\*.patch applied
-#   ggml-small-q5_1.bin       -> android\app\src\main\assets\models
+#   ggml-small-q8_0.bin       -> android\app\src\main\assets\models
+#
+# small-q8_0 rather than q5_1: ggml has ARM dot-product kernels for q8_0 but
+# not for q5_1, so q8_0 is about twice as fast on the phone.
 #
 # 0001: language "de,en" = auto-detect limited to German and English, with
 #       one encoder pass for detection and transcription.
 #
 # -DebugModels base-q5_1 additionally puts other models into the debug build
-# only (android\app\src\debug\assets\models), for the benchmark activity.
-# -Model base-q5_1 bundles another model in the app itself.
+# only (android\app\src\debug\assets\models), for the benchmark activity;
+# without it the debug models folder is emptied, so the debug APK stays small.
+# -Model base-q5_1 bundles another model in the app itself. Models not asked
+# for are removed from both asset folders, so they don't end up in the APK.
 
 param(
-    [string]$Model = "small-q5_1",
+    [string]$Model = "small-q8_0",
     [string[]]$DebugModels = @()
 )
 
@@ -107,6 +112,24 @@ function Install-Model($name, $destDir) {
     Write-Host "$file -> $destDir" -ForegroundColor Green
 }
 
-Install-Model $Model (Join-Path $AppDir "main\assets\models")
+# Removes the models in $dir that are not in $keep (file names).
+function Remove-OtherModels($dir, $keep) {
+    if (-not (Test-Path $dir)) { return }
+    foreach ($f in Get-ChildItem -Path $dir -Filter "ggml-*.bin") {
+        if ($keep -notcontains $f.Name) {
+            Remove-Item -Force $f.FullName
+            Write-Host "Removed $($f.Name) from $dir"
+        }
+    }
+}
+
 # (powershell -File passes "a,b" as one string)
-foreach ($m in ($DebugModels -split ',' | Where-Object { $_ })) { Install-Model $m (Join-Path $AppDir "debug\assets\models") }
+$debugList = @($DebugModels -split ',' | Where-Object { $_ })
+# (PowerShell names are case-insensitive: don't reuse $DebugModels for the folder)
+$mainDir = Join-Path $AppDir "main\assets\models"
+$debugDir = Join-Path $AppDir "debug\assets\models"
+
+Remove-OtherModels $mainDir @("ggml-$Model.bin")
+Install-Model $Model $mainDir
+Remove-OtherModels $debugDir @($debugList | ForEach-Object { "ggml-$_.bin" })
+foreach ($m in $debugList) { Install-Model $m $debugDir }
