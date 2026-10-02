@@ -1,0 +1,129 @@
+package com.rudariflow.voice.setup
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.provider.Settings
+import android.util.Log
+import android.util.TypedValue
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.rudariflow.voice.R
+import com.rudariflow.voice.ime.VoiceImeService
+
+/**
+ * Minimal setup screen: microphone permission, keyboard settings, a test
+ * field. The full setup and settings screen replaces it later.
+ */
+class SetupActivity : Activity() {
+    private lateinit var micButton: Button
+    private lateinit var micStatus: TextView
+    private lateinit var imeButton: Button
+    private lateinit var imeStatus: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(32), dp(20), dp(32))
+        }
+        column.addView(text(getString(R.string.setup_title), 24f, R.color.rf_text))
+
+        column.addView(text(getString(R.string.setup_mic_step), 17f, R.color.rf_text, top = 28))
+        micStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
+        column.addView(micStatus)
+        micButton = button(getString(R.string.setup_mic_button)) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+        }
+        column.addView(micButton)
+
+        column.addView(text(getString(R.string.setup_ime_step), 17f, R.color.rf_text, top = 28))
+        imeStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
+        column.addView(imeStatus)
+        imeButton = button(getString(R.string.setup_ime_button)) {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+        column.addView(imeButton)
+
+        column.addView(text(getString(R.string.setup_test_step), 17f, R.color.rf_text, top = 28))
+        column.addView(EditText(this).apply {
+            hint = getString(R.string.setup_test_hint)
+            setTextColor(getColor(R.color.rf_text))
+            setHintTextColor(getColor(R.color.rf_text_secondary))
+            minLines = 3
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(getColor(R.color.rf_bg))
+            fitsSystemWindows = true
+            addView(column)
+        })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refresh()
+        if (requestCode == REQUEST_MIC && grantResults.firstOrNull() == PackageManager.PERMISSION_DENIED &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        ) micStatus.text = getString(R.string.setup_mic_denied)
+    }
+
+    private fun refresh() {
+        val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        micStatus.text = if (micOk) "✓ " + getString(R.string.setup_mic_done) else ""
+        micButton.visibility = if (micOk) View.GONE else View.VISIBLE
+
+        val imm = getSystemService(InputMethodManager::class.java)
+        val imeOk = imm.enabledInputMethodList.any {
+            it.packageName == packageName && it.serviceName == VoiceImeService::class.java.name
+        }
+        imeStatus.text = if (imeOk) "✓ " + getString(R.string.setup_ime_done) else ""
+
+        // The AOSP keyboard's mic key goes to this IME (the same call LatinIME makes).
+        val shortcut = imm.shortcutInputMethodsAndSubtypes.entries.joinToString { (imi, subtypes) ->
+            "${imi.id} ${subtypes.map { it.mode }}"
+        }
+        Log.i("RFIme", "mic=$micOk enabled=$imeOk shortcutIme=[$shortcut]")
+    }
+
+    private fun text(s: String, sp: Float, color: Int, top: Int = 0) = TextView(this).apply {
+        text = s
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextColor(getColor(color))
+        setPadding(0, dp(top), 0, 0)
+    }
+
+    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(getColor(R.color.rf_text))
+        setBackgroundResource(R.drawable.button_bg)
+        setPadding(dp(24), 0, dp(24), 0)
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(48),
+        ).apply { topMargin = dp(10) }
+    }
+
+    private fun dp(v: Int) = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics,
+    ).toInt()
+
+    private companion object {
+        const val REQUEST_MIC = 1
+    }
+}

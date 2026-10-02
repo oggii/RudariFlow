@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A voice-only input method. The AOSP keyboard (LatinIME, also GrapheneOS's)
+  sends its mic key to the "shortcut IME": InputMethodManager
+  .getShortcutInputMethodsAndSubtypes() picks the first enabled IME with a
+  subtype of mode "voice" (it checks subtypes by index, so this one stays first).
+  isAuxiliary keeps it out of the next-keyboard rotation (the IME picker still
+  lists it); overridesImplicitlyEnabledSubtype makes it the enabled subtype as
+  soon as the IME is switched on, whatever the system language.
+-->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.rudariflow.voice.setup.SetupActivity">
+    <subtype
+        android:label="@string/ime_subtype_label"
+        android:imeSubtypeLocale=""
+        android:imeSubtypeMode="voice"
+        android:isAuxiliary="true"
+        android:overridesImplicitlyEnabledSubtype="true"
+        android:subtypeId="0x52460001" />
+</input-method>

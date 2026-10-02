@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The PC app's dark theme (src/style.css). -->
+    <color name="rf_bg">#09090b</color>
+    <color name="rf_panel">#0c0c0e</color>
+    <color name="rf_key">#1f1f26</color>
+    <color name="rf_key_pressed">#2a2a33</color>
+    <color name="rf_surface_active">#1f1f26</color>
+    <color name="rf_text">#ececef</color>
+    <!-- Lighter than the PC's #6e6e76 so the status line reads well (contrast > 7:1). -->
+    <color name="rf_text_secondary">#a1a1aa</color>
+    <color name="rf_accent">#5e6ad2</color>
+    <color name="rf_accent_pressed">#6872db</color>
+    <color name="rf_red">#e5484d</color>
+    <color name="rf_red_ring">#59e5484d</color>
+    <color name="rf_error_text">#ff8589</color>
+</resources>

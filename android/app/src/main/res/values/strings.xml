@@ -1,4 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RudariFlow</string>
+
+    <!-- The input method -->
+    <string name="ime_name">RudariFlow voice</string>
+    <string name="ime_subtype_label">Voice input</string>
+
+    <!-- Panel status line -->
+    <string name="status_idle">Tap to speak</string>
+    <string name="status_listening">Listening… %1$s</string>
+    <string name="status_loading_model">Loading model…</string>
+    <string name="status_transcribing">Transcribing…</string>
+    <string name="status_no_speech">Speech not recognised</string>
+    <string name="status_mic_busy">Microphone in use</string>
+    <string name="status_password">Not in password fields</string>
+    <string name="status_no_permission">RudariFlow needs the microphone</string>
+    <string name="status_model_failed">The speech model could not be loaded. Reinstall RudariFlow.</string>
+    <string name="status_failed">Transcription failed</string>
+    <string name="status_max_length">2-minute limit reached</string>
+
+    <!-- Panel keys (labels and screen-reader descriptions) -->
+    <string name="key_mic_start">Start dictation</string>
+    <string name="key_mic_stop">Stop and transcribe</string>
+    <string name="key_space">space</string>
+    <string name="key_space_description">Space</string>
+    <string name="key_backspace">Delete</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_keyboard">Back to the keyboard</string>
+    <string name="key_language">Language: %1$s. Tap to change.</string>
+    <string name="language_auto">Auto</string>
+    <string name="language_de">DE</string>
+    <string name="language_en">EN</string>
+    <string name="open_setup">Allow microphone</string>
+
+    <!-- Setup (placeholder until the full setup screen) -->
+    <string name="setup_title">RudariFlow voice keyboard</string>
+    <string name="setup_mic_step">1. Allow the microphone</string>
+    <string name="setup_mic_button">Allow microphone</string>
+    <string name="setup_mic_done">Microphone allowed</string>
+    <string name="setup_mic_denied">Microphone denied. Allow it in the app info under Permissions.</string>
+    <string name="setup_ime_step">2. Turn on “RudariFlow voice” in the keyboard settings</string>
+    <string name="setup_ime_button">Open keyboard settings</string>
+    <string name="setup_ime_done">RudariFlow voice is on</string>
+    <string name="setup_test_step">3. Try it: tap the field, then the keyboard’s mic key</string>
+    <string name="setup_test_hint">Test field</string>
 </resources>

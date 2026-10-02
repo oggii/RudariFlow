@@ -80,6 +80,9 @@ class LastDictation {
         beforeAfterCommit = ""
     }
 
+    /** Length of the last dictation (0 when there is none): how much text [deleteCount] needs to see. */
+    val length: Int get() = committed.length
+
     /** The text before the cursor right after the commit. */
     fun textBeforeAfterCommit(): String = beforeAfterCommit
 

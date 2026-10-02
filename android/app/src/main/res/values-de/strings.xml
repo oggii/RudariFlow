@@ -1,4 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RudariFlow</string>
+
+    <string name="ime_name">RudariFlow Sprache</string>
+    <string name="ime_subtype_label">Spracheingabe</string>
+
+    <string name="status_idle">Zum Sprechen tippen</string>
+    <string name="status_listening">Hört zu… %1$s</string>
+    <string name="status_loading_model">Modell wird geladen…</string>
+    <string name="status_transcribing">Wird transkribiert…</string>
+    <string name="status_no_speech">Keine Sprache erkannt</string>
+    <string name="status_mic_busy">Mikrofon wird verwendet</string>
+    <string name="status_password">Nicht in Passwortfeldern</string>
+    <string name="status_no_permission">RudariFlow braucht das Mikrofon</string>
+    <string name="status_model_failed">Das Sprachmodell lässt sich nicht laden. RudariFlow neu installieren.</string>
+    <string name="status_failed">Transkription fehlgeschlagen</string>
+    <string name="status_max_length">2-Minuten-Grenze erreicht</string>
+
+    <string name="key_mic_start">Diktat starten</string>
+    <string name="key_mic_stop">Stoppen und transkribieren</string>
+    <string name="key_space">Leerzeichen</string>
+    <string name="key_space_description">Leerzeichen</string>
+    <string name="key_backspace">Löschen</string>
+    <string name="key_enter">Eingabe</string>
+    <string name="key_keyboard">Zurück zur Tastatur</string>
+    <string name="key_language">Sprache: %1$s. Tippen zum Wechseln.</string>
+    <string name="language_auto">Auto</string>
+    <string name="language_de">DE</string>
+    <string name="language_en">EN</string>
+    <string name="open_setup">Mikrofon erlauben</string>
+
+    <string name="setup_title">RudariFlow Sprachtastatur</string>
+    <string name="setup_mic_step">1. Mikrofon erlauben</string>
+    <string name="setup_mic_button">Mikrofon erlauben</string>
+    <string name="setup_mic_done">Mikrofon erlaubt</string>
+    <string name="setup_mic_denied">Mikrofon abgelehnt. In den App-Infos unter Berechtigungen erlauben.</string>
+    <string name="setup_ime_step">2. „RudariFlow Sprache“ in den Tastatureinstellungen einschalten</string>
+    <string name="setup_ime_button">Tastatureinstellungen öffnen</string>
+    <string name="setup_ime_done">RudariFlow Sprache ist eingeschaltet</string>
+    <string name="setup_test_step">3. Ausprobieren: ins Feld tippen, dann die Mikrofontaste der Tastatur</string>
+    <string name="setup_test_hint">Testfeld</string>
 </resources>

@@ -10,6 +10,17 @@
             android:name=".bench.BenchmarkActivity"
             android:exported="true"
             android:label="RudariFlow benchmark" />
+        <!-- am start -n com.rudariflow.voice/.bench.PanelPreviewActivity -->
+        <activity
+            android:name=".bench.PanelPreviewActivity"
+            android:exported="true"
+            android:label="RudariFlow panel preview"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <!-- am start -n com.rudariflow.voice/.bench.TranscriberCheckActivity -->
+        <activity
+            android:name=".bench.TranscriberCheckActivity"
+            android:exported="true"
+            android:label="RudariFlow transcriber check" />
     </application>
 
 </manifest>
