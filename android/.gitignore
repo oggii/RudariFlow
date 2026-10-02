@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+keystore.properties
+app/.cxx/
+# Fetched by scripts/setup-android-whisper.ps1
+app/src/main/cpp/whisper.cpp/
+app/src/*/assets/models/

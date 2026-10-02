@@ -1,0 +1,5 @@
+# Gradle scripts: keep the shell script LF and the batch file CRLF on every checkout.
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.wav binary
