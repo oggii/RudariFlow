@@ -36,10 +36,11 @@ The app stays `com.rudariflow.voice` in `android/`. Each unit has one job and th
 | Unit | Status | Job | Depends on |
 |---|---|---|---|
 | `Recorder` | exists | 16 kHz mono float audio, level callback | Android audio |
-| `SpeechEngine` (interface) | new | `load()`, `transcribe(pcm): Transcript` (text plus detected language), `free()` | nothing |
-| `ParakeetEngine` | new | `SpeechEngine` on MediaPipe's `AudioTranscriber` (`com.google.mediapipe:tasks-audio`), CPU backend, prewarmed | `ModelStore` |
+| `SpeechEngine` (interface) | new | `load()`, `transcribe(pcm): String`, `free()` | nothing |
+| `ParakeetEngine` | new | `SpeechEngine` on MediaPipe's `AudioTranscriber` (`com.google.mediapipe:tasks-audio:1.4.0`), CPU backend, prewarmed | `ModelStore` |
+| `LanguageGuess` | new | German or English from the transcript's words; the speech library returns text only, no language | nothing |
 | `CleanupEngine` (interface) | new | `load()`, `polish(raw, language, dictionary): String?` with a time limit and cancel, `free()` | nothing |
-| `GemmaEngine` | new | `CleanupEngine` on the LiteRT-LM Android library | `ModelStore` |
+| `GemmaEngine` | new | `CleanupEngine` on the LiteRT-LM Android library (`com.google.ai.edge.litertlm:litertlm-android:0.21.0`) | `ModelStore` |
 | `ModelStore` | new | Model list, download with resume and SHA-256 check, per-model state (missing, downloading, ready, broken) | network, app files directory |
 | `DictationPipeline` | new | Runs one dictation from audio to final text; owns the draft-then-polish rules | both engine interfaces, `TextInserter` |
 | `TextInserter`, `Replacements`, `Dictionary` | exist | Spacing, capitals, replacements, word list; `TextInserter` gains draft and replace operations | input connection |
@@ -79,7 +80,7 @@ The time limit for step 5 is set from the benchmark's numbers.
 | Polish times out, fails, or is implausible | Raw text stays |
 | Mic busy, no mic permission, nothing recognised | As in version 1 |
 
-**Implausible** means: the polished text is empty, its length is less than half or more than twice the raw text's, or its language differs from the detected one. The PC app has the same guard against the model translating instead of correcting.
+**Implausible** follows the PC app's rules (`src-tauri/src/ai_cleanup.rs`): the polished text is empty; or it has more characters than 2.5 times the raw text plus 80; or the raw text has more than 20 words and the polished text has fewer than 0.3 times its characters; or its language differs from the raw text's.
 
 ## Testing
 
