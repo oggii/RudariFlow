@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
@@ -18,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import com.rudariflow.voice.R
+import com.rudariflow.voice.ime.Transcriber
 import com.rudariflow.voice.ime.VoiceImeService
 import com.rudariflow.voice.model.ModelCatalog
 import com.rudariflow.voice.model.ModelDownloads
@@ -38,6 +41,17 @@ class SetupActivity : Activity() {
     private lateinit var modelStatus: TextView
     private lateinit var downloads: ModelDownloads
     private val onDownload: () -> Unit = { refreshModel() }
+    private lateinit var memoryStatus: TextView
+    private lateinit var unloadButton: Button
+    private val main = Handler(Looper.getMainLooper())
+
+    /** The memory line follows the model while the screen shows (it loads and unloads elsewhere). */
+    private val memoryTick = object : Runnable {
+        override fun run() {
+            refreshMemory()
+            main.postDelayed(this, MEMORY_TICK_MS)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +77,13 @@ class SetupActivity : Activity() {
             if (downloads.status.running) downloads.cancel() else downloads.start(ModelCatalog.SPEECH)
         }
         column.addView(modelButton)
+        memoryStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
+        column.addView(memoryStatus)
+        unloadButton = button(getString(R.string.setup_memory_unload)) {
+            Transcriber.get(this).release("unload button")
+            main.postDelayed({ refreshMemory() }, 300)
+        }
+        column.addView(unloadButton)
 
         column.addView(text(getString(R.string.setup_ime_step), 17f, R.color.rf_text, top = 28))
         imeStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
@@ -107,11 +128,29 @@ class SetupActivity : Activity() {
         downloads.addListener(onDownload)
         refresh()
         refreshModel()
+        memoryTick.run()
     }
 
     override fun onPause() {
         downloads.removeListener(onDownload)
+        main.removeCallbacks(memoryTick)
         super.onPause()
+    }
+
+    /** Whether the speech model is in memory right now, and the button that frees it. */
+    private fun refreshMemory() {
+        val t = Transcriber.get(this)
+        val loaded = t.modelState == Transcriber.ModelState.LOADED
+        memoryStatus.visibility = if (t.modelDownloaded) View.VISIBLE else View.GONE
+        memoryStatus.text = getString(
+            when {
+                loaded && t.isBusy -> R.string.setup_memory_busy
+                loaded -> R.string.setup_memory_loaded
+                t.modelState == Transcriber.ModelState.LOADING -> R.string.setup_memory_loading
+                else -> R.string.setup_memory_unloaded
+            }
+        )
+        unloadButton.visibility = if (loaded && !t.isBusy) View.VISIBLE else View.GONE
     }
 
     private fun refreshModel() {
@@ -201,5 +240,6 @@ class SetupActivity : Activity() {
 
     private companion object {
         const val REQUEST_MIC = 1
+        const val MEMORY_TICK_MS = 1000L
     }
 }

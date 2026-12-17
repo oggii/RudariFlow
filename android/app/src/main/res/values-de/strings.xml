@@ -42,6 +42,11 @@
     <string name="setup_model_error_network">Download fehlgeschlagen. Verbindung und die Netzwerk-Berechtigung der App prüfen, dann fortsetzen.</string>
     <string name="setup_model_error_checksum">Die heruntergeladene Datei war beschädigt und wurde entfernt. Neu starten.</string>
     <string name="setup_model_error_storage">Zu wenig freier Speicher.</string>
+    <string name="setup_memory_loaded">Jetzt im Arbeitsspeicher (ca. 1,1 GB)</string>
+    <string name="setup_memory_loading">Wird in den Arbeitsspeicher geladen…</string>
+    <string name="setup_memory_unloaded">Nicht im Arbeitsspeicher</string>
+    <string name="setup_memory_busy">Jetzt im Arbeitsspeicher, transkribiert</string>
+    <string name="setup_memory_unload">Jetzt entladen</string>
     <string name="setup_ime_step">3. „RudariFlow Sprache“ in den Tastatureinstellungen einschalten</string>
     <string name="setup_ime_button">Tastatureinstellungen öffnen</string>
     <string name="setup_ime_done">RudariFlow Sprache ist eingeschaltet</string>
