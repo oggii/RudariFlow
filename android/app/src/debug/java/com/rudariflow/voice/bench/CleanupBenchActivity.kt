@@ -35,6 +35,8 @@ class CleanupBenchActivity : Activity() {
     private lateinit var view: TextView
     private lateinit var scroll: ScrollView
     private var worker: Thread? = null
+    private var preface = false
+    private var speculative = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +52,11 @@ class CleanupBenchActivity : Activity() {
         val model = intent.getStringExtra("model") ?: DEFAULT_MODEL
         val backend = intent.getStringExtra("backend") ?: "cpu"
         val runs = intent.getIntExtra("runs", 3).coerceAtLeast(1)
+        // preface=true: the system prompt is read when the conversation is
+        // created (ahead of the dictation), so a dictation only reads its own text.
+        preface = intent.getStringExtra("preface") == "true"
+        // spec=true: speculative decoding (the model file's built-in drafter).
+        speculative = intent.getStringExtra("spec") == "true"
         worker = Thread({ run(model, backend, runs) }, "bench").also { it.start() }
     }
 
@@ -95,9 +102,11 @@ class CleanupBenchActivity : Activity() {
         try {
             val path = File(filesDir, "models/$model")
             require(path.exists()) { "model missing: $path" }
-            out("START model=$model backend=$backend runs=$runs ${memory()}")
+            out("START model=$model backend=$backend preface=$preface spec=$speculative runs=$runs ${memory()}")
 
             ExperimentalFlags.enableBenchmark = true
+            @Suppress("DEPRECATION")
+            if (speculative) ExperimentalFlags.enableSpeculativeDecoding = true
             var t = SystemClock.elapsedRealtime()
             engine = Engine(
                 EngineConfig(
@@ -125,8 +134,9 @@ class CleanupBenchActivity : Activity() {
                     out(
                         String.format(
                             Locale.ROOT,
-                            "RESULT backend=%s input=%s words=%d run=%d ms=%d %s thermal=%d text=%s",
-                            backend, input.name, input.text.split(' ').size, r, ms, result.stats,
+                            "RESULT backend=%s input=%s words=%d run=%d ms=%d create_ms=%d send_ms=%d %s thermal=%d text=%s",
+                            backend, input.name, input.text.split(' ').size, r, ms, result.createMs, result.sendMs,
+                            result.stats,
                             power.currentThermalStatus, result.text.replace("\n", "\\n"),
                         ),
                     )
@@ -142,17 +152,26 @@ class CleanupBenchActivity : Activity() {
         }
     }
 
-    private class Polished(val text: String, val stats: String)
+    private class Polished(val text: String, val stats: String, val createMs: Long, val sendMs: Long)
 
-    /** One dictation in a fresh conversation, as the app will do it. */
+    /**
+     * One dictation in a fresh conversation, as the app will do it. createMs is
+     * the time to create the conversation (with preface=true it includes reading
+     * the system prompt, which the app can do before the user speaks); sendMs is
+     * the time from sending the dictation to the full answer.
+     */
     private fun polish(engine: Engine, system: String, input: Input): Polished {
         val config = ConversationConfig(
             systemInstruction = Contents.of(system),
             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = CleanupPrompt.TEMPERATURE),
+            prefillPrefaceOnInit = preface,
             maxOutputToken = CleanupPrompt.maxTokens(input.text),
         )
+        val t0 = SystemClock.elapsedRealtime()
         engine.createConversation(config).use { conversation ->
+            val t1 = SystemClock.elapsedRealtime()
             val text = conversation.sendMessage(CleanupPrompt.user(input.text, input.language)).toString().trim()
+            val t2 = SystemClock.elapsedRealtime()
             val stats = runCatching {
                 val b = conversation.getBenchmarkInfo()
                 String.format(
@@ -162,7 +181,7 @@ class CleanupBenchActivity : Activity() {
                     b.lastDecodeTokensPerSecond, b.timeToFirstTokenInSecond,
                 )
             }.getOrElse { "stats=unavailable" }
-            return Polished(text, stats)
+            return Polished(text, stats, t1 - t0, t2 - t1)
         }
     }
 

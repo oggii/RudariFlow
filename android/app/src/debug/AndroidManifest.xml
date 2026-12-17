@@ -46,6 +46,11 @@
             android:name=".bench.CleanupBenchActivity"
             android:exported="true"
             android:label="RudariFlow cleanup benchmark" />
+        <!-- am start -n com.rudariflow.voice/.bench.SherpaBenchActivity -->
+        <activity
+            android:name=".bench.SherpaBenchActivity"
+            android:exported="true"
+            android:label="RudariFlow sherpa-onnx speech benchmark" />
     </application>
 
 </manifest>

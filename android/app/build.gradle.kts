@@ -69,4 +69,8 @@ dependencies {
     // when the engines are built on them.
     debugImplementation("com.google.mediapipe:tasks-audio:1.4.0")
     debugImplementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    // Second measurement round: sherpa-onnx 2.0.4 from its GitHub release
+    // (https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4, sha256
+    // 1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc); not committed.
+    debugImplementation(files("libs/sherpa-onnx-2.0.4.aar"))
 }
