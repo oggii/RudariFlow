@@ -33,10 +33,19 @@
     <string name="setup_mic_button">Mikrofon erlauben</string>
     <string name="setup_mic_done">Mikrofon erlaubt</string>
     <string name="setup_mic_denied">Mikrofon abgelehnt. In den App-Infos unter Berechtigungen erlauben.</string>
-    <string name="setup_ime_step">2. „RudariFlow Sprache“ in den Tastatureinstellungen einschalten</string>
+    <string name="setup_model_step">2. Sprachmodell herunterladen (671 MB)</string>
+    <string name="setup_model_button">Herunterladen</string>
+    <string name="setup_model_resume">Download fortsetzen</string>
+    <string name="setup_model_cancel">Abbrechen</string>
+    <string name="setup_model_done">Sprachmodell bereit</string>
+    <string name="setup_model_progress">%1$d von %2$d MB</string>
+    <string name="setup_model_error_network">Download fehlgeschlagen. Verbindung und die Netzwerk-Berechtigung der App prüfen, dann fortsetzen.</string>
+    <string name="setup_model_error_checksum">Die heruntergeladene Datei war beschädigt und wurde entfernt. Neu starten.</string>
+    <string name="setup_model_error_storage">Zu wenig freier Speicher.</string>
+    <string name="setup_ime_step">3. „RudariFlow Sprache“ in den Tastatureinstellungen einschalten</string>
     <string name="setup_ime_button">Tastatureinstellungen öffnen</string>
     <string name="setup_ime_done">RudariFlow Sprache ist eingeschaltet</string>
-    <string name="setup_test_step">3. Ausprobieren: ins Feld tippen, dann die Mikrofontaste der Tastatur</string>
+    <string name="setup_test_step">4. Ausprobieren: ins Feld tippen, dann die Mikrofontaste der Tastatur</string>
     <string name="setup_test_hint">Testfeld</string>
     <string name="setup_switch_back">Nach jedem Diktat zur vorherigen Tastatur zurückkehren</string>
 </resources>

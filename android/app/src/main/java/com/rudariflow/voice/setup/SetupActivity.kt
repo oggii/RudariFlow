@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -18,20 +19,29 @@ import android.widget.Switch
 import android.widget.TextView
 import com.rudariflow.voice.R
 import com.rudariflow.voice.ime.VoiceImeService
+import com.rudariflow.voice.model.ModelCatalog
+import com.rudariflow.voice.model.ModelDownloads
+import com.rudariflow.voice.model.ModelStore
 import com.rudariflow.voice.text.Prefs
 
 /**
- * Minimal setup screen: microphone permission, keyboard settings, a test
- * field. The full setup and settings screen replaces it later.
+ * Minimal setup screen: microphone permission, the speech model download,
+ * keyboard settings, a test field. The full setup and settings screen
+ * replaces it later.
  */
 class SetupActivity : Activity() {
     private lateinit var micButton: Button
     private lateinit var micStatus: TextView
     private lateinit var imeButton: Button
     private lateinit var imeStatus: TextView
+    private lateinit var modelButton: Button
+    private lateinit var modelStatus: TextView
+    private lateinit var downloads: ModelDownloads
+    private val onDownload: () -> Unit = { refreshModel() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        downloads = ModelDownloads.get(this)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(32), dp(20), dp(32))
@@ -45,6 +55,14 @@ class SetupActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
         }
         column.addView(micButton)
+
+        column.addView(text(getString(R.string.setup_model_step), 17f, R.color.rf_text, top = 28))
+        modelStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
+        column.addView(modelStatus)
+        modelButton = button(getString(R.string.setup_model_button)) {
+            if (downloads.status.running) downloads.cancel() else downloads.start(ModelCatalog.SPEECH)
+        }
+        column.addView(modelButton)
 
         column.addView(text(getString(R.string.setup_ime_step), 17f, R.color.rf_text, top = 28))
         imeStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
@@ -86,7 +104,50 @@ class SetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        downloads.addListener(onDownload)
         refresh()
+        refreshModel()
+    }
+
+    override fun onPause() {
+        downloads.removeListener(onDownload)
+        super.onPause()
+    }
+
+    private fun refreshModel() {
+        val set = ModelCatalog.SPEECH
+        val s = downloads.status
+        val state = downloads.store.state(set)
+        val mb = 1024 * 1024
+        // The screen stays on while a download runs, so the phone does not doze in the middle of it.
+        if (s.running) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        when {
+            state == ModelStore.State.READY -> {
+                modelStatus.text = "✓ " + getString(R.string.setup_model_done)
+                modelButton.visibility = View.GONE
+            }
+            s.running -> {
+                modelStatus.text = getString(R.string.setup_model_progress, (s.done / mb).toInt(), (s.total / mb).toInt())
+                modelButton.text = getString(R.string.setup_model_cancel)
+                modelButton.visibility = View.VISIBLE
+            }
+            else -> {
+                modelStatus.text = when (s.error) {
+                    ModelStore.Reason.NETWORK -> getString(R.string.setup_model_error_network)
+                    ModelStore.Reason.CHECKSUM -> getString(R.string.setup_model_error_checksum)
+                    ModelStore.Reason.STORAGE -> getString(R.string.setup_model_error_storage)
+                    else -> if (state == ModelStore.State.PARTIAL) getString(
+                        R.string.setup_model_progress,
+                        (downloads.store.bytesPresent(set) / mb).toInt(), (set.bytes / mb).toInt(),
+                    ) else ""
+                }
+                modelButton.text = getString(
+                    if (state == ModelStore.State.PARTIAL) R.string.setup_model_resume else R.string.setup_model_button
+                )
+                modelButton.visibility = View.VISIBLE
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

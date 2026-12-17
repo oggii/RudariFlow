@@ -37,10 +37,19 @@
     <string name="setup_mic_button">Allow microphone</string>
     <string name="setup_mic_done">Microphone allowed</string>
     <string name="setup_mic_denied">Microphone denied. Allow it in the app info under Permissions.</string>
-    <string name="setup_ime_step">2. Turn on “RudariFlow voice” in the keyboard settings</string>
+    <string name="setup_model_step">2. Download the speech model (671 MB)</string>
+    <string name="setup_model_button">Download</string>
+    <string name="setup_model_resume">Continue download</string>
+    <string name="setup_model_cancel">Cancel</string>
+    <string name="setup_model_done">Speech model ready</string>
+    <string name="setup_model_progress">%1$d of %2$d MB</string>
+    <string name="setup_model_error_network">Download failed. Check the connection and the app’s Network permission, then continue.</string>
+    <string name="setup_model_error_checksum">The downloaded file was damaged and has been removed. Start again.</string>
+    <string name="setup_model_error_storage">Not enough free storage.</string>
+    <string name="setup_ime_step">3. Turn on “RudariFlow voice” in the keyboard settings</string>
     <string name="setup_ime_button">Open keyboard settings</string>
     <string name="setup_ime_done">RudariFlow voice is on</string>
-    <string name="setup_test_step">3. Try it: tap the field, then the keyboard’s mic key</string>
+    <string name="setup_test_step">4. Try it: tap the field, then the keyboard’s mic key</string>
     <string name="setup_test_hint">Test field</string>
     <string name="setup_switch_back">Return to the previous keyboard after each dictation</string>
 </resources>
