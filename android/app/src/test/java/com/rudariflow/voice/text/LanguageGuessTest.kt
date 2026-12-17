@@ -29,4 +29,15 @@ class LanguageGuessTest {
         assertTrue(LanguageGuess.isGerman("Hi Mark."))
         assertTrue(LanguageGuess.isGerman(""))
     }
+
+    @Test
+    fun aTranslationCountsAsChanged() {
+        val de = "Kannst du bitte die Kinder abholen und mir danach schreiben?"
+        val en = "Can you please pick up the children and write to me after that?"
+        assertTrue(LanguageGuess.changed(de, en))
+        assertTrue(LanguageGuess.changed(en, de))
+        assertFalse(LanguageGuess.changed(de, "Kannst du bitte die Kinder abholen? Schreib mir danach."))
+        // Too little to tell: not a change.
+        assertFalse(LanguageGuess.changed("Okay.", "OK."))
+    }
 }

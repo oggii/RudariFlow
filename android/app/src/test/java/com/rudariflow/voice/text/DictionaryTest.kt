@@ -27,4 +27,22 @@ class DictionaryTest {
             Dictionary.terms(listOf("Tauri", " oggi ", "TAURI", "Grüssen-Shop", "oggi")),
         )
     }
+
+    @Test
+    fun spellingWritesEntriesAsStored() {
+        val terms = listOf("GitHub", "Tauri", "Rudarion", "Polars", "Heinrich")
+        assertEquals("ich nutze GitHub und Tauri", Dictionary.applySpelling("ich nutze github und tauri", terms))
+        assertEquals("Hallo GitHub!", Dictionary.applySpelling("Hallo git hub!", terms))
+        // One letter off is allowed from 8 letters on.
+        assertEquals("das Rudarion Projekt", Dictionary.applySpelling("das Rudarian Projekt", terms))
+    }
+
+    @Test
+    fun spellingLeavesOtherWordsAlone() {
+        val terms = listOf("Polars", "Heinrich")
+        assertEquals("polar bears", Dictionary.applySpelling("polar bears", terms))
+        assertEquals("Heinrichs Auto", Dictionary.applySpelling("Heinrichs Auto", terms))
+        assertEquals("nichts davon", Dictionary.applySpelling("nichts davon", terms))
+        assertEquals("", Dictionary.applySpelling("", terms))
+    }
 }
