@@ -79,6 +79,20 @@ With the AI chip off, or the Gemma model not ready, step 4 commits the text dire
 
 **Time limit for step 5:** the PC app's rule for the CPU, 5 s plus 150 ms per word of the dictation, at most 20 s.
 
+## Battery and memory (the user's requirement, 2026-12-17)
+
+Measured on the phone as CPU time of the app's process: with the speech model loaded and the app in the background, 0 s in 30 s; loading the model and transcribing 57 s of audio, 13.6 s in total. A loaded model costs memory (1.17 GB against 0.25 GB), not battery. The correction is the expensive step (1 to 4 s on several cores per dictation), so the rules aim there:
+
+1. **Gemma is prepared when recording starts,** not when the panel opens. Opening the panel without dictating costs nothing; the 1.5 s of preparation runs during the recording.
+2. **Gemma is loaded only while the AI chip is on.** It is freed 2 minutes after the panel hides (the speech model after 5), or at once under memory pressure. Reloading takes under 1 s.
+3. **Dictations of up to 3 words are not polished.** The speech model already writes punctuation and capitals.
+4. **In Android's battery saver mode nothing is polished.** The raw text is committed directly and the chip shows it is paused.
+5. **Nothing polls and nothing runs in the background:** no wake lock, no timer while idle; the setup screen's memory line follows the models by events.
+6. **Each dictation logs its CPU time** (speech and correction), so the cost on the phone is read, not estimated.
+7. The setup screen says which models are in memory and has one button that unloads them.
+
+**Replacements and the correction:** the model polishes the spoken text (after the dictionary's spelling fix and Swiss spelling); the user's replacements are applied to the raw draft and again to the polished text. The PC's placeholder protection is not ported; a replacement trigger that the model rewords does not fire.
+
 ## Errors
 
 | Situation | Behaviour |
