@@ -5,7 +5,7 @@ Plan: `docs/superpowers/plans/2026-12-17-android-v2-benchmark-gate.md`. Raw logs
 ## 1. Setup
 
 - **Phone:** Pixel 10 Pro (`blazer`), Tensor G5, 15.2 GB RAM, Android 17 (API 37), GrapheneOS build `2026121001`.
-- **Date:** 2026-12-17, 19:12 to 19:17. Battery 34 to 32 %, not charging, battery temperature 32.4 °C after the runs. Thermal status 0 in every run.
+- **Date:** 2026-12-17, 19:11 to 19:17. Battery 34 to 32 %, not charging, battery temperature 32.4 °C after the runs. Thermal status 0 in every run.
 - **Libraries:** `com.google.mediapipe:tasks-audio:1.4.0`, `com.google.ai.edge.litertlm:litertlm-android:0.21.0`.
 - **Models:** `parakeet_tdt_0.6b_v3_5s_i8_stateful.litertlm` (614,588,752 bytes) and `gemma-4-E2B-it.litertlm` (2,481,831,936 bytes), downloaded on the phone, SHA-256 verified.
 - **How it ran:** the phone's own screen was locked. The benchmark activities ran in the foreground of a hidden virtual display (scrcpy), started over ADB. This differs from the plan, which assumed the unlocked main screen; whether the scheduler treats the two the same was not measured.
