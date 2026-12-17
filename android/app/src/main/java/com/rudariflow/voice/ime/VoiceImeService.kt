@@ -7,12 +7,14 @@ import android.content.pm.PackageManager
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.text.InputType
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -20,7 +22,10 @@ import android.widget.ImageButton
 import android.widget.TextView
 import com.rudariflow.voice.R
 import com.rudariflow.voice.audio.Recorder
+import com.rudariflow.voice.cleanup.CleanupPolicy
+import com.rudariflow.voice.cleanup.Polisher
 import com.rudariflow.voice.setup.SetupActivity
+import com.rudariflow.voice.text.Dictionary
 import com.rudariflow.voice.text.LanguageGuess
 import com.rudariflow.voice.text.LastDictation
 import com.rudariflow.voice.text.Prefs
@@ -31,7 +36,8 @@ import com.rudariflow.voice.text.TextInserter
 /**
  * The voice keyboard. The AOSP keyboard's mic key switches here (see
  * res/xml/method.xml); the panel listens at once, the speech model transcribes on the
- * phone and the text goes into the field. The panel then waits for the next
+ * phone and the text goes into the field, first as a draft when the AI
+ * correction runs on it. The panel then waits for the next
  * dictation (or, with the switchBack setting, the previous keyboard returns).
  *
  * Android destroys this service whenever another keyboard takes over, so the
@@ -41,6 +47,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     private lateinit var prefs: Prefs
     private lateinit var recorder: Recorder
     private lateinit var transcriber: Transcriber
+    private lateinit var polisher: Polisher
     private val main = Handler(Looper.getMainLooper())
     private val lastDictation = LastDictation()
 
@@ -48,6 +55,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     private var status: TextView? = null
     private var permissionButton: Button? = null
     private var enterKey: ImageButton? = null
+    private var aiChip: TextView? = null
 
     private var state = PanelState.IDLE
     private var windowVisible = false
@@ -57,11 +65,39 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     /** The dictation this panel is waiting for (state TRANSCRIBING). */
     private var job: Transcriber.Job? = null
 
+    /** A dictation that is in the field as a draft while the correction runs. */
+    private val draft = DraftSession(
+        object : DraftSession.Field {
+            override fun setDraft(text: String) {
+                currentInputConnection?.setComposingText(text, 1)
+            }
+
+            override fun commit(text: String) {
+                currentInputConnection?.commitText(text, 1)
+            }
+
+            override fun keepDraft() {
+                currentInputConnection?.finishComposingText()
+            }
+        },
+        DraftSession.Runner { spoken, onDone ->
+            polisher.polish(
+                spoken, if (LanguageGuess.isGerman(spoken)) "German" else "English",
+                Dictionary.terms(prefs.dictionary), CleanupPolicy.timeoutMs(Plausibility.wordCount(spoken)), onDone,
+            )
+        },
+        log = { Log.i(TAG, it) },
+    )
+
+    /** True while this service itself ends a draft (the user went on), so nothing else follows from it. */
+    private var droppingDraft = false
+
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         recorder = Recorder(this)
         transcriber = Transcriber.get(this)
+        polisher = Polisher.get(this)
     }
 
     override fun onDestroy() {
@@ -69,6 +105,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         stopAll("keyboard closed")
         recorder.cancel()
         transcriber.onPanelHidden()
+        polisher.onPanelHidden()
         super.onDestroy()
     }
 
@@ -80,8 +117,18 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         permissionButton = view.findViewById<Button>(R.id.permission).apply {
             setOnClickListener { openSetup() }
         }
+        aiChip = view.findViewById<TextView>(R.id.ai).apply {
+            setOnClickListener {
+                tap(it)
+                prefs.aiCleanup = !prefs.aiCleanup
+                // Off: the model leaves memory now, not after the idle time.
+                if (!prefs.aiCleanup) polisher.release("AI chip off")
+                updateAiChip()
+            }
+        }
         view.findViewById<View>(R.id.space).setOnClickListener {
             tap(it)
+            dropDraft("space key")
             currentInputConnection?.commitText(" ", 1)
         }
         enterKey = view.findViewById<ImageButton>(R.id.enter).apply {
@@ -102,6 +149,17 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         }
         setUpBackspace(view.findViewById(R.id.backspace))
         mic?.state = state
+        updateAiChip()
+        // The system draws its keyboard-switcher icons over the bottom of the panel: keep the key row above them.
+        val basePadding = view.paddingBottom
+        view.setOnApplyWindowInsetsListener { v, insets ->
+            val bar = insets.getInsets(
+                WindowInsets.Type.navigationBars() or WindowInsets.Type.mandatorySystemGestures(),
+            ).bottom
+            Log.i(TAG, "panel bottom inset=$bar")
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, basePadding + bar)
+            insets
+        }
         return view
     }
 
@@ -122,6 +180,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         super.onStartInputView(info, restarting)
         transcriber.onPanelShown()
         updateEnterKey(info)
+        updateAiChip()
         if (state == PanelState.LISTENING || state == PanelState.TRANSCRIBING) return
         showReady(info)
     }
@@ -141,6 +200,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         windowVisible = false
         stopAll("keyboard hidden")
         transcriber.onPanelHidden()
+        polisher.onPanelHidden()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -178,6 +238,9 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         }
         // On failure onMicError follows.
         if (!started) return
+        dropDraft("new dictation")
+        // The correction reads its instructions while the user speaks.
+        if (aiReady()) polisher.prepare(Dictionary.terms(prefs.dictionary))
         stopReason = null
         lastShownSecond = -1
         setState(PanelState.LISTENING)
@@ -224,20 +287,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         }
         job = null
         when (outcome) {
-            is Transcriber.Outcome.Text -> {
-                if (!insert(outcome.text)) {
-                    showError(R.string.status_no_speech)
-                    return
-                }
-                setState(PanelState.IDLE)
-                setStatus(
-                    getString(
-                        if (stopReason == Recorder.StopReason.MAX_LENGTH) R.string.status_max_length
-                        else R.string.status_idle
-                    )
-                )
-                if (prefs.switchBack) switchToPreviousInputMethod()
-            }
+            is Transcriber.Outcome.Text -> deliver(outcome.text)
             Transcriber.Outcome.NoSpeech -> showError(R.string.status_no_speech)
             is Transcriber.Outcome.Failed -> when {
                 !outcome.modelMissing -> showError(R.string.status_failed)
@@ -248,25 +298,78 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         }
     }
 
-    /** Swiss spelling, replacements, spacing and capitals, then commit. False when nothing was inserted. */
-    private fun insert(text: String): Boolean {
-        val ic = currentInputConnection ?: return false.also { Log.w(TAG, "no input connection: result not inserted") }
-        val spelled = if (prefs.swissSpelling) SwissSpelling.apply(text) else text
-        val replaced = Replacements.apply(
-            spelled,
-            Replacements.withVariables(prefs.replacements, german = LanguageGuess.isGerman(spelled)),
-        )
-        val before = ic.getTextBeforeCursor(CONTEXT_CHARS, 0)?.toString().orEmpty()
-        val out = TextInserter.prepare(before, replaced)
-        if (out.isEmpty()) return false
-        ic.commitText(out, 1)
-        val after = ic.getTextBeforeCursor(out.length + CONTEXT_CHARS, 0)?.toString().orEmpty()
+    /** Puts a transcript into the field: at once, or as a draft that the correction replaces. */
+    private fun deliver(text: String) {
+        val ic = currentInputConnection
+        val fixed = Dictionary.applySpelling(text, Dictionary.terms(prefs.dictionary))
+        val spoken = if (prefs.swissSpelling) SwissSpelling.apply(fixed) else fixed
+        val before = ic?.getTextBeforeCursor(CONTEXT_CHARS, 0)?.toString().orEmpty()
+        // Raw and polished text go through the same steps: Swiss spelling, replacements, spacing and capitals.
+        val format: (String) -> String = { s ->
+            val spelled = if (prefs.swissSpelling) SwissSpelling.apply(s) else s
+            val replaced = Replacements.apply(
+                spelled,
+                Replacements.withVariables(prefs.replacements, german = LanguageGuess.isGerman(spelled)),
+            )
+            TextInserter.prepare(before, replaced)
+        }
+        val out = format(spoken)
+        if (ic == null || out.isEmpty()) {
+            if (ic == null) Log.w(TAG, "no input connection: result not inserted")
+            showError(R.string.status_no_speech)
+            return
+        }
+        val words = Plausibility.wordCount(spoken)
+        val skip = CleanupPolicy.skip(prefs.aiCleanup, polisher.modelDownloaded, powerSave(), words)
+        Log.i(TAG, "INSERT words=$words polish=${skip?.name ?: "yes"}")
+        setState(PanelState.IDLE)
+        if (skip != null) {
+            ic.commitText(out, 1)
+            onInserted(out, quiet = false)
+        } else {
+            setStatus(getString(R.string.status_polishing))
+            draft.start(spoken, format) { finalText, _ -> onInserted(finalText, quiet = droppingDraft) }
+        }
+    }
+
+    /** The final text of a dictation is in the field. [quiet]: the user already went on. */
+    private fun onInserted(out: String, quiet: Boolean) {
+        val after = currentInputConnection?.getTextBeforeCursor(out.length + CONTEXT_CHARS, 0)?.toString().orEmpty()
         lastDictation.record(out, after)
-        return true
+        if (state != PanelState.IDLE) return
+        setStatus(
+            getString(
+                if (!quiet && stopReason == Recorder.StopReason.MAX_LENGTH) R.string.status_max_length
+                else R.string.status_idle
+            )
+        )
+        if (!quiet && prefs.switchBack) switchToPreviousInputMethod()
+    }
+
+    /** The user went on (typed, moved the cursor, dictates again, left): a pending draft stays as it is. */
+    private fun dropDraft(reason: String) {
+        if (!draft.isPending) return
+        droppingDraft = true
+        try {
+            draft.abandon(reason)
+        } finally {
+            droppingDraft = false
+        }
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Our own draft leaves the cursor at the end of the composing text; anything else is the user.
+        if (draft.isPending && (candidatesStart < 0 || newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
+            dropDraft("cursor moved or text changed")
+        }
     }
 
     /** Ends a recording or transcription without a result (logged with [reason]) and releases the microphone. */
     private fun stopAll(reason: String) {
+        dropDraft(reason)
         if (state == PanelState.LISTENING) {
             Log.i(TAG, "recording cancelled: $reason")
             recorder.cancel()
@@ -319,6 +422,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
 
     /** First tap after a dictation deletes it as a whole; otherwise one character (or the selection). */
     private fun onBackspace() {
+        dropDraft("backspace key")
         val ic = currentInputConnection ?: return
         if (!ic.getSelectedText(0).isNullOrEmpty()) {
             ic.commitText("", 1)
@@ -343,6 +447,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     }
 
     private fun onEnter() {
+        dropDraft("enter key")
         val info = currentInputEditorInfo
         val action = info?.let { PanelLogic.enterAction(it.imeOptions, it.inputType) }
         val ic = currentInputConnection ?: return
@@ -367,6 +472,24 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     }
 
     // ---- panel ----------------------------------------------------------------------
+
+    private fun powerSave() = getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+
+    /** The correction can run for a dictation that is long enough. */
+    private fun aiReady() = prefs.aiCleanup && polisher.modelDownloaded && !powerSave()
+
+    private fun updateAiChip() {
+        val chip = aiChip ?: return
+        chip.alpha = if (aiReady()) 1f else 0.4f
+        chip.contentDescription = getString(
+            when {
+                !prefs.aiCleanup -> R.string.key_ai_off
+                !polisher.modelDownloaded -> R.string.key_ai_missing
+                powerSave() -> R.string.key_ai_paused
+                else -> R.string.key_ai_on
+            }
+        )
+    }
 
     private fun hasMicPermission() =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

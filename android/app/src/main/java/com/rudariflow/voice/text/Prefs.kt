@@ -12,6 +12,7 @@ data class PrefsData(
     val dictionary: List<String> = emptyList(),
     val replacements: List<Replacement> = emptyList(),
     val swissSpelling: Boolean = true,
+    val aiCleanup: Boolean = true,
 ) {
     companion object {
         val LANGUAGES = listOf("auto", "de", "en")
@@ -54,8 +55,13 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean(K_SWISS_SPELLING, d.swissSpelling)
         set(v) = sp.edit().putBoolean(K_SWISS_SPELLING, v).apply()
 
+    /** The AI correction after each dictation (the chip in the panel). */
+    var aiCleanup: Boolean
+        get() = sp.getBoolean(K_AI_CLEANUP, d.aiCleanup)
+        set(v) = sp.edit().putBoolean(K_AI_CLEANUP, v).apply()
+
     fun snapshot() =
-        PrefsData(language, autoStart, autoStopSeconds, switchBack, dictionary, replacements, swissSpelling)
+        PrefsData(language, autoStart, autoStopSeconds, switchBack, dictionary, replacements, swissSpelling, aiCleanup)
 
     private companion object {
         const val K_LANGUAGE = "language"
@@ -65,5 +71,6 @@ class Prefs(private val sp: SharedPreferences) {
         const val K_DICTIONARY = "dictionary"
         const val K_REPLACEMENTS = "replacements"
         const val K_SWISS_SPELLING = "swissSpelling"
+        const val K_AI_CLEANUP = "aiCleanup"
     }
 }

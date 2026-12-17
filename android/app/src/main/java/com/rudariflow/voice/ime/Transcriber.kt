@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import com.rudariflow.voice.audio.SpeechLevel
@@ -66,9 +67,16 @@ class Transcriber private constructor(
     /** Dictations queued or running. */
     private val pending = AtomicInteger()
 
+    /** Called on the main thread when [modelState] changes. */
+    var onModelStateChanged: (() -> Unit)? = null
+
     @Volatile
     var modelState = ModelState.NOT_LOADED
-        private set
+        private set(value) {
+            if (field == value) return
+            field = value
+            main.post { onModelStateChanged?.invoke() }
+        }
 
     private val releaseIdle = Runnable { release("idle ${KEEP_MODEL_MS / 60_000} min") }
 
@@ -191,6 +199,7 @@ class Transcriber private constructor(
             return Outcome.NoSpeech
         }
         val start = SystemClock.elapsedRealtime()
+        val cpu = Process.getElapsedCpuTime()
         val text = try {
             engine.transcribe(pcm)
         } catch (e: Exception) {
@@ -202,8 +211,8 @@ class Transcriber private constructor(
         val total = SystemClock.elapsedRealtime() - start
         Log.i(
             TAG,
-            "DICTATION #%d audio_s=%.2f speech_s=%.2f total_ms=%d words=%d".format(
-                job.id, audioS, speechS, total, Plausibility.wordCount(text),
+            "DICTATION #%d audio_s=%.2f speech_s=%.2f total_ms=%d cpu_ms=%d words=%d".format(
+                job.id, audioS, speechS, total, Process.getElapsedCpuTime() - cpu, Plausibility.wordCount(text),
             ),
         )
         return if (text.isBlank() || Plausibility.isNonSpeech(text)) Outcome.NoSpeech else Outcome.Text(text, total)

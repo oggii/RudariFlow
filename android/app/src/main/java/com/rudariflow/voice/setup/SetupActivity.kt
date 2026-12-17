@@ -5,8 +5,6 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
@@ -20,38 +18,30 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import com.rudariflow.voice.R
+import com.rudariflow.voice.cleanup.Polisher
 import com.rudariflow.voice.ime.Transcriber
 import com.rudariflow.voice.ime.VoiceImeService
 import com.rudariflow.voice.model.ModelCatalog
 import com.rudariflow.voice.model.ModelDownloads
+import com.rudariflow.voice.model.ModelSet
 import com.rudariflow.voice.model.ModelStore
 import com.rudariflow.voice.text.Prefs
 
 /**
- * Minimal setup screen: microphone permission, the speech model download,
- * keyboard settings, a test field. The full setup and settings screen
- * replaces it later.
+ * Minimal setup screen: microphone permission, the model downloads, what is
+ * in memory, keyboard settings, a test field. The full setup and settings
+ * screen replaces it later.
  */
 class SetupActivity : Activity() {
     private lateinit var micButton: Button
     private lateinit var micStatus: TextView
     private lateinit var imeButton: Button
     private lateinit var imeStatus: TextView
-    private lateinit var modelButton: Button
-    private lateinit var modelStatus: TextView
     private lateinit var downloads: ModelDownloads
-    private val onDownload: () -> Unit = { refreshModel() }
+    private lateinit var rows: List<ModelRow>
     private lateinit var memoryStatus: TextView
     private lateinit var unloadButton: Button
-    private val main = Handler(Looper.getMainLooper())
-
-    /** The memory line follows the model while the screen shows (it loads and unloads elsewhere). */
-    private val memoryTick = object : Runnable {
-        override fun run() {
-            refreshMemory()
-            main.postDelayed(this, MEMORY_TICK_MS)
-        }
-    }
+    private val onDownload: () -> Unit = { refreshModels() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,18 +60,15 @@ class SetupActivity : Activity() {
         }
         column.addView(micButton)
 
-        column.addView(text(getString(R.string.setup_model_step), 17f, R.color.rf_text, top = 28))
-        modelStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
-        column.addView(modelStatus)
-        modelButton = button(getString(R.string.setup_model_button)) {
-            if (downloads.status.running) downloads.cancel() else downloads.start(ModelCatalog.SPEECH)
-        }
-        column.addView(modelButton)
-        memoryStatus = text("", 15f, R.color.rf_text_secondary, top = 4)
+        rows = listOf(
+            ModelRow(ModelCatalog.SPEECH, R.string.setup_model_step, R.string.setup_model_done, column),
+            ModelRow(ModelCatalog.CLEANUP, R.string.setup_cleanup_step, R.string.setup_cleanup_done, column),
+        )
+        memoryStatus = text("", 15f, R.color.rf_text_secondary, top = 16)
         column.addView(memoryStatus)
         unloadButton = button(getString(R.string.setup_memory_unload)) {
             Transcriber.get(this).release("unload button")
-            main.postDelayed({ refreshMemory() }, 300)
+            Polisher.get(this).release("unload button")
         }
         column.addView(unloadButton)
 
@@ -126,67 +113,91 @@ class SetupActivity : Activity() {
     override fun onResume() {
         super.onResume()
         downloads.addListener(onDownload)
+        // The models load and unload elsewhere; they report it, nothing is polled.
+        Transcriber.get(this).onModelStateChanged = { refreshMemory() }
+        Polisher.get(this).onStateChanged = { refreshMemory() }
         refresh()
-        refreshModel()
-        memoryTick.run()
+        refreshModels()
+        refreshMemory()
     }
 
     override fun onPause() {
         downloads.removeListener(onDownload)
-        main.removeCallbacks(memoryTick)
+        Transcriber.get(this).onModelStateChanged = null
+        Polisher.get(this).onStateChanged = null
         super.onPause()
     }
 
-    /** Whether the speech model is in memory right now, and the button that frees it. */
-    private fun refreshMemory() {
-        val t = Transcriber.get(this)
-        val loaded = t.modelState == Transcriber.ModelState.LOADED
-        memoryStatus.visibility = if (t.modelDownloaded) View.VISIBLE else View.GONE
-        memoryStatus.text = getString(
-            when {
-                loaded && t.isBusy -> R.string.setup_memory_busy
-                loaded -> R.string.setup_memory_loaded
-                t.modelState == Transcriber.ModelState.LOADING -> R.string.setup_memory_loading
-                else -> R.string.setup_memory_unloaded
-            }
-        )
-        unloadButton.visibility = if (loaded && !t.isBusy) View.VISIBLE else View.GONE
-    }
+    /** One model: its title, its state on the phone, and the button that downloads it. */
+    private inner class ModelRow(val set: ModelSet, title: Int, val done: Int, column: LinearLayout) {
+        val status = text("", 15f, R.color.rf_text_secondary, top = 4)
+        val button = button(getString(R.string.setup_model_button)) {
+            val s = downloads.status
+            if (s.running && s.setId == set.id) downloads.cancel() else downloads.start(set)
+        }
 
-    private fun refreshModel() {
-        val set = ModelCatalog.SPEECH
-        val s = downloads.status
-        val state = downloads.store.state(set)
-        val mb = 1024 * 1024
-        // The screen stays on while a download runs, so the phone does not doze in the middle of it.
-        if (s.running) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        when {
-            state == ModelStore.State.READY -> {
-                modelStatus.text = "✓ " + getString(R.string.setup_model_done)
-                modelButton.visibility = View.GONE
-            }
-            s.running -> {
-                modelStatus.text = getString(R.string.setup_model_progress, (s.done / mb).toInt(), (s.total / mb).toInt())
-                modelButton.text = getString(R.string.setup_model_cancel)
-                modelButton.visibility = View.VISIBLE
-            }
-            else -> {
-                modelStatus.text = when (s.error) {
-                    ModelStore.Reason.NETWORK -> getString(R.string.setup_model_error_network)
-                    ModelStore.Reason.CHECKSUM -> getString(R.string.setup_model_error_checksum)
-                    ModelStore.Reason.STORAGE -> getString(R.string.setup_model_error_storage)
-                    else -> if (state == ModelStore.State.PARTIAL) getString(
-                        R.string.setup_model_progress,
-                        (downloads.store.bytesPresent(set) / mb).toInt(), (set.bytes / mb).toInt(),
-                    ) else ""
+        init {
+            column.addView(text(getString(title), 17f, R.color.rf_text, top = 28))
+            column.addView(status)
+            column.addView(button)
+        }
+
+        fun refresh() {
+            val s = downloads.status
+            val mine = s.setId == set.id
+            val state = downloads.store.state(set)
+            val mb = 1024 * 1024
+            when {
+                state == ModelStore.State.READY -> {
+                    status.text = "✓ " + getString(done)
+                    button.visibility = View.GONE
                 }
-                modelButton.text = getString(
-                    if (state == ModelStore.State.PARTIAL) R.string.setup_model_resume else R.string.setup_model_button
-                )
-                modelButton.visibility = View.VISIBLE
+                s.running && mine -> {
+                    status.text = getString(R.string.setup_model_progress, (s.done / mb).toInt(), (s.total / mb).toInt())
+                    button.text = getString(R.string.setup_model_cancel)
+                    button.isEnabled = true
+                    button.visibility = View.VISIBLE
+                }
+                else -> {
+                    status.text = when (if (mine) s.error else null) {
+                        ModelStore.Reason.NETWORK -> getString(R.string.setup_model_error_network)
+                        ModelStore.Reason.CHECKSUM -> getString(R.string.setup_model_error_checksum)
+                        ModelStore.Reason.STORAGE -> getString(R.string.setup_model_error_storage)
+                        else -> if (state == ModelStore.State.PARTIAL) getString(
+                            R.string.setup_model_progress,
+                            (downloads.store.bytesPresent(set) / mb).toInt(), (set.bytes / mb).toInt(),
+                        ) else ""
+                    }
+                    button.text = getString(
+                        if (state == ModelStore.State.PARTIAL) R.string.setup_model_resume else R.string.setup_model_button
+                    )
+                    // One download at a time.
+                    button.isEnabled = !s.running
+                    button.visibility = View.VISIBLE
+                }
             }
         }
+    }
+
+    private fun refreshModels() {
+        // The screen stays on while a download runs, so the phone does not doze in the middle of it.
+        if (downloads.status.running) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        rows.forEach { it.refresh() }
+    }
+
+    /** Which models are in memory right now, and the button that frees them. */
+    private fun refreshMemory() {
+        val speech = Transcriber.get(this).modelState
+        val parts = ArrayList<String>()
+        if (speech == Transcriber.ModelState.LOADED) parts.add(getString(R.string.setup_memory_speech))
+        if (Polisher.get(this).isLoaded) parts.add(getString(R.string.setup_memory_cleanup))
+        memoryStatus.text = when {
+            parts.isNotEmpty() -> getString(R.string.setup_memory_in, parts.joinToString(", "))
+            speech == Transcriber.ModelState.LOADING -> getString(R.string.setup_memory_loading)
+            else -> getString(R.string.setup_memory_unloaded)
+        }
+        unloadButton.visibility = if (parts.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -240,6 +251,5 @@ class SetupActivity : Activity() {
 
     private companion object {
         const val REQUEST_MIC = 1
-        const val MEMORY_TICK_MS = 1000L
     }
 }
