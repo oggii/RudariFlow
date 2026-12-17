@@ -11,6 +11,7 @@ data class PrefsData(
     val switchBack: Boolean = false,
     val dictionary: List<String> = emptyList(),
     val replacements: List<Replacement> = emptyList(),
+    val swissSpelling: Boolean = true,
 ) {
     companion object {
         val LANGUAGES = listOf("auto", "de", "en")
@@ -48,7 +49,13 @@ class Prefs(private val sp: SharedPreferences) {
         get() = MiniJson.decodeReplacements(sp.getString(K_REPLACEMENTS, null))
         set(v) = sp.edit().putString(K_REPLACEMENTS, MiniJson.encodeReplacements(v)).apply()
 
-    fun snapshot() = PrefsData(language, autoStart, autoStopSeconds, switchBack, dictionary, replacements)
+    /** ss in place of ß in every dictation. */
+    var swissSpelling: Boolean
+        get() = sp.getBoolean(K_SWISS_SPELLING, d.swissSpelling)
+        set(v) = sp.edit().putBoolean(K_SWISS_SPELLING, v).apply()
+
+    fun snapshot() =
+        PrefsData(language, autoStart, autoStopSeconds, switchBack, dictionary, replacements, swissSpelling)
 
     private companion object {
         const val K_LANGUAGE = "language"
@@ -57,5 +64,6 @@ class Prefs(private val sp: SharedPreferences) {
         const val K_SWITCH_BACK = "switchBack"
         const val K_DICTIONARY = "dictionary"
         const val K_REPLACEMENTS = "replacements"
+        const val K_SWISS_SPELLING = "swissSpelling"
     }
 }

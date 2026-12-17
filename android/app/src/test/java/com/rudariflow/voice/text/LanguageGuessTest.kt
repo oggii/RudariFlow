@@ -1,0 +1,32 @@
+package com.rudariflow.voice.text
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LanguageGuessTest {
+    @Test
+    fun germanSentences() {
+        assertTrue(LanguageGuess.isGerman("Hallo Anna, ich komme heute etwas später nach Hause."))
+        assertTrue(LanguageGuess.isGerman("Kannst du bitte die Kinder abholen?"))
+        assertTrue(LanguageGuess.isGerman("Danke dir!"))
+    }
+
+    @Test
+    fun englishSentences() {
+        assertFalse(LanguageGuess.isGerman("Hi Mark, thanks for sending the report this morning."))
+        assertFalse(LanguageGuess.isGerman("Let me know what works for you."))
+        assertFalse(LanguageGuess.isGerman("The numbers look fine."))
+    }
+
+    @Test
+    fun umlautsCountAsGerman() {
+        assertTrue(LanguageGuess.isGerman("Grüsse aus Zürich"))
+    }
+
+    @Test
+    fun withoutAnyHintItIsGerman() {
+        assertTrue(LanguageGuess.isGerman("Hi Mark."))
+        assertTrue(LanguageGuess.isGerman(""))
+    }
+}
