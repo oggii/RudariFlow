@@ -44,6 +44,6 @@ dependencies {
     // Speech: sherpa-onnx 2.0.4 from its GitHub release, fetched by scripts/setup-android.ps1
     // (sha256 1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc); not committed.
     implementation(files("libs/sherpa-onnx-2.0.4.aar"))
-    // Correction benchmark only, until the correction is built on it.
-    debugImplementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    // Correction: Gemma through LiteRT-LM.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 }

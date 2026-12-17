@@ -16,7 +16,12 @@
             android:name=".bench.TranscriberCheckActivity"
             android:exported="true"
             android:label="RudariFlow transcriber check" />
-        <!-- LiteRT-LM's GPU backend loads these when the device has them. -->
+        <!-- am start -n com.rudariflow.voice/.bench.PolishCheckActivity -->
+        <activity
+            android:name=".bench.PolishCheckActivity"
+            android:exported="true"
+            android:label="RudariFlow polish check" />
+        <!-- LiteRT-LM's GPU backend (correction benchmark only) loads these when the device has them. -->
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <!-- am start -n com.rudariflow.voice/.bench.ModelFetchActivity -->

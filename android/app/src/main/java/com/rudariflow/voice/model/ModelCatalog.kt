@@ -36,4 +36,18 @@ object ModelCatalog {
             ),
         ),
     )
+
+    /** Gemma 4 E2B for LiteRT-LM (2.5 GB). */
+    val CLEANUP = ModelSet(
+        "cleanup",
+        listOf(
+            ModelFile(
+                "gemma-4-E2B-it.litertlm",
+                "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/" +
+                    "ee5aff3ceb300961612fa38b314dd4ff8dfabea0/gemma-4-E2B-it.litertlm",
+                2_481_831_936,
+                "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
+            ),
+        ),
+    )
 }
