@@ -3,6 +3,8 @@
 
     <!-- Debug builds only: keeps the CPU awake during a benchmark run. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Debug builds only: ModelFetchActivity downloads the benchmark models. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application>
         <!-- Started over adb: am start -n com.rudariflow.voice/.bench.BenchmarkActivity -->
@@ -26,6 +28,24 @@
             android:name=".bench.ShortClipCheckActivity"
             android:exported="true"
             android:label="RudariFlow short clip check" />
+        <!-- LiteRT-LM's GPU backend loads these when the device has them. -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <!-- am start -n com.rudariflow.voice/.bench.ModelFetchActivity -->
+        <activity
+            android:name=".bench.ModelFetchActivity"
+            android:exported="true"
+            android:label="RudariFlow model fetch" />
+        <!-- am start -n com.rudariflow.voice/.bench.SpeechBenchActivity -->
+        <activity
+            android:name=".bench.SpeechBenchActivity"
+            android:exported="true"
+            android:label="RudariFlow speech benchmark" />
+        <!-- am start -n com.rudariflow.voice/.bench.CleanupBenchActivity -->
+        <activity
+            android:name=".bench.CleanupBenchActivity"
+            android:exported="true"
+            android:label="RudariFlow cleanup benchmark" />
     </application>
 
 </manifest>
