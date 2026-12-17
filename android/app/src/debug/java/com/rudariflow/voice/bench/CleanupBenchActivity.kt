@@ -16,6 +16,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.rudariflow.voice.cleanup.CleanupPrompt
 import java.io.File
@@ -37,6 +38,7 @@ class CleanupBenchActivity : Activity() {
     private var worker: Thread? = null
     private var preface = false
     private var speculative = false
+    private var variant = "base"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +59,11 @@ class CleanupBenchActivity : Activity() {
         preface = intent.getStringExtra("preface") == "true"
         // spec=true: speculative decoding (the model file's built-in drafter).
         speculative = intent.getStringExtra("spec") == "true"
+        // variant: base (the app's prompt), b (stronger self-correction rule),
+        // c (b plus two worked examples as earlier turns).
+        variant = intent.getStringExtra("variant") ?: "base"
+        // set: speed (default) or selfcorr (self-corrections and genuine "no"s).
+        if (intent.getStringExtra("set") == "selfcorr") inputs = selfCorrectionInputs
         worker = Thread({ run(model, backend, runs) }, "bench").also { it.start() }
     }
 
@@ -68,7 +75,23 @@ class CleanupBenchActivity : Activity() {
     private class Input(val name: String, val language: String, val text: String)
 
     /** Raw transcripts as a speech model writes them: fillers, false starts, a self-correction. */
-    private val inputs = listOf(
+    private val selfCorrectionInputs = listOf(
+        // The speaker takes something back: only the final version should remain.
+        Input("de_tag", "German", "wir treffen uns am mittwoch äh nein am donnerstag um zehn uhr im büro"),
+        Input("de_preis", "German", "das kostet zweihundert franken nein zweihundertfünfzig franken pro monat"),
+        Input("de_meine", "German", "schick das bitte an thomas ich meine an stefan bis morgen mittag"),
+        Input("en_time", "English", "the meeting is at three no wait at four pm in room two"),
+        Input("en_name", "English", "please send it to john sorry i mean to sarah by friday"),
+        Input("en_count", "English", "we need twelve no fifteen chairs for the workshop next week"),
+        // A genuine "no": it must stay.
+        Input("de_nein", "German", "nein das passt mir leider nicht ich kann erst am freitag"),
+        Input("en_no", "English", "no i don't think that works let's do it next week instead"),
+        Input("de_kein", "German", "ich habe nein gesagt und dabei bleibt es auch"),
+        // No correction at all: nothing may be dropped.
+        Input("de_plain", "German", "ich bringe morgen den vertrag und die zwei offerten mit"),
+    )
+
+    private var inputs = listOf(
         Input("de_8", "German", "ähm ja ich komme heute etwas später danke dir"),
         Input("en_8", "English", "um yeah let me know what works for you"),
         Input(
@@ -118,7 +141,10 @@ class CleanupBenchActivity : Activity() {
             engine.initialize()
             out("LOAD ms=${SystemClock.elapsedRealtime() - t} ${memory()}")
 
-            val system = CleanupPrompt.system(emptyList())
+            val base = CleanupPrompt.system(emptyList())
+            require(base.contains(BASE_SELF_CORRECTION)) { "the app's prompt no longer has the self-correction line" }
+            val system = if (variant == "base") base else base.replace(BASE_SELF_CORRECTION, STRONG_SELF_CORRECTION)
+            out("PROMPT variant=$variant chars=${system.length}")
 
             // Warm-up (first touch of the weights, compiled kernels): not counted.
             t = SystemClock.elapsedRealtime()
@@ -163,6 +189,7 @@ class CleanupBenchActivity : Activity() {
     private fun polish(engine: Engine, system: String, input: Input): Polished {
         val config = ConversationConfig(
             systemInstruction = Contents.of(system),
+            initialMessages = if (variant == "c") EXAMPLES else emptyList(),
             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = CleanupPrompt.TEMPERATURE),
             prefillPrefaceOnInit = preface,
             maxOutputToken = CleanupPrompt.maxTokens(input.text),
@@ -204,5 +231,23 @@ class CleanupBenchActivity : Activity() {
     companion object {
         private const val TAG = "RFCleanup"
         private const val DEFAULT_MODEL = "gemma-4-E2B-it.litertlm"
+
+        private const val BASE_SELF_CORRECTION =
+            "- Apply the speaker's self-corrections: \"Tuesday, no, Wednesday\" becomes \"Wednesday\"."
+
+        private const val STRONG_SELF_CORRECTION =
+            "- Apply the speaker's self-corrections. When the speaker takes something back (\"no\", \"no wait\", " +
+                "\"sorry\", \"I mean\", \"nein\", \"äh nein\", \"ich meine\", \"Entschuldigung\") and says it again " +
+                "differently, write only the final version and leave out the withdrawn words and the correction " +
+                "word: \"on Tuesday, no, on Wednesday\" becomes \"on Wednesday\"; \"am Montag, nein, am Dienstag\" " +
+                "becomes \"am Dienstag\". A \"no\" or \"nein\" that answers something stays."
+
+        /** Variant c: two worked examples as earlier turns of the conversation. */
+        private val EXAMPLES = listOf(
+            Message.user(CleanupPrompt.user("ähm wir sehen uns am montag nein am dienstag um neun", "German")),
+            Message.model("Wir sehen uns am Dienstag um neun."),
+            Message.user(CleanupPrompt.user("so the price is forty no fifty dollars per month", "English")),
+            Message.model("The price is fifty dollars per month."),
+        )
     }
 }
