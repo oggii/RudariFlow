@@ -54,19 +54,4 @@ object PanelLogic {
         val s = (millis / 1000).coerceAtLeast(0)
         return "%d:%02d".format(s / 60, s % 60)
     }
-
-    /** The next language of the chip: Auto → DE → EN → Auto. */
-    fun nextLanguage(current: String): String = when (current) {
-        "auto" -> "de"
-        "de" -> "en"
-        else -> "auto"
-    }
-
-    /** The model to load from the asset folder "models": [PREFERRED_MODEL] if bundled, else the first ggml file. */
-    fun pickModel(files: List<String>): String? {
-        val models = files.filter { it.startsWith("ggml-") && it.endsWith(".bin") }.sorted()
-        return if (PREFERRED_MODEL in models) PREFERRED_MODEL else models.firstOrNull()
-    }
-
-    const val PREFERRED_MODEL = "ggml-small-q8_0.bin"
 }

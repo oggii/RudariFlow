@@ -31,7 +31,6 @@ class PanelPreviewActivity : Activity() {
             PanelState.ERROR -> getString(R.string.status_no_speech)
             PanelState.IDLE -> getString(R.string.status_idle)
         }
-        panel.findViewById<TextView>(R.id.language).text = getString(R.string.language_auto)
         val root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.rf_bg)) }
         root.addView(panel, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM,

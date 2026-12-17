@@ -21,15 +21,16 @@ import android.widget.TextView
 import com.rudariflow.voice.R
 import com.rudariflow.voice.audio.Recorder
 import com.rudariflow.voice.setup.SetupActivity
-import com.rudariflow.voice.text.Dictionary
+import com.rudariflow.voice.text.LanguageGuess
 import com.rudariflow.voice.text.LastDictation
 import com.rudariflow.voice.text.Prefs
 import com.rudariflow.voice.text.Replacements
+import com.rudariflow.voice.text.SwissSpelling
 import com.rudariflow.voice.text.TextInserter
 
 /**
  * The voice keyboard. The AOSP keyboard's mic key switches here (see
- * res/xml/method.xml); the panel listens at once, Whisper transcribes on the
+ * res/xml/method.xml); the panel listens at once, the speech model transcribes on the
  * phone and the text goes into the field. The panel then waits for the next
  * dictation (or, with the switchBack setting, the previous keyboard returns).
  *
@@ -46,7 +47,6 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     private var mic: MicButton? = null
     private var status: TextView? = null
     private var permissionButton: Button? = null
-    private var languageChip: TextView? = null
     private var enterKey: ImageButton? = null
 
     private var state = PanelState.IDLE
@@ -80,13 +80,6 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         permissionButton = view.findViewById<Button>(R.id.permission).apply {
             setOnClickListener { openSetup() }
         }
-        languageChip = view.findViewById<TextView>(R.id.language).apply {
-            setOnClickListener {
-                tap(it)
-                prefs.language = PanelLogic.nextLanguage(prefs.language)
-                updateLanguageChip()
-            }
-        }
         view.findViewById<View>(R.id.space).setOnClickListener {
             tap(it)
             currentInputConnection?.commitText(" ", 1)
@@ -109,7 +102,6 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         }
         setUpBackspace(view.findViewById(R.id.backspace))
         mic?.state = state
-        updateLanguageChip()
         return view
     }
 
@@ -130,7 +122,6 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         super.onStartInputView(info, restarting)
         transcriber.onPanelShown()
         updateEnterKey(info)
-        updateLanguageChip()
         if (state == PanelState.LISTENING || state == PanelState.TRANSCRIBING) return
         showReady(info)
     }
@@ -173,7 +164,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     }
 
     private fun startListening() {
-        if (!hasMicPermission()) {
+        if (!hasMicPermission() || !transcriber.modelDownloaded) {
             showReady(currentInputEditorInfo)
             return
         }
@@ -213,8 +204,6 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         var mine: Transcriber.Job? = null
         mine = transcriber.transcribe(
             pcm,
-            prefs.language,
-            Dictionary.prompt(prefs.dictionary),
             onStarted = { if (job === mine && state == PanelState.TRANSCRIBING) setStatus(getString(R.string.status_transcribing)) },
             onDone = { outcome -> onTranscribed(mine, outcome) },
         )
@@ -236,7 +225,7 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         job = null
         when (outcome) {
             is Transcriber.Outcome.Text -> {
-                if (!insert(outcome.text, outcome.language)) {
+                if (!insert(outcome.text)) {
                     showError(R.string.status_no_speech)
                     return
                 }
@@ -250,15 +239,23 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
                 if (prefs.switchBack) switchToPreviousInputMethod()
             }
             Transcriber.Outcome.NoSpeech -> showError(R.string.status_no_speech)
-            is Transcriber.Outcome.Failed ->
-                showError(if (outcome.modelMissing) R.string.status_model_failed else R.string.status_failed)
+            is Transcriber.Outcome.Failed -> when {
+                !outcome.modelMissing -> showError(R.string.status_failed)
+                // Not downloaded: the panel offers the setup screen.
+                !transcriber.modelDownloaded -> showReady(currentInputEditorInfo)
+                else -> showError(R.string.status_model_failed)
+            }
         }
     }
 
-    /** Replacements, spacing and capitals, then commit. False when nothing was inserted. */
-    private fun insert(text: String, language: String): Boolean {
+    /** Swiss spelling, replacements, spacing and capitals, then commit. False when nothing was inserted. */
+    private fun insert(text: String): Boolean {
         val ic = currentInputConnection ?: return false.also { Log.w(TAG, "no input connection: result not inserted") }
-        val replaced = Replacements.apply(text, Replacements.withVariables(prefs.replacements, german = language == "de"))
+        val spelled = if (prefs.swissSpelling) SwissSpelling.apply(text) else text
+        val replaced = Replacements.apply(
+            spelled,
+            Replacements.withVariables(prefs.replacements, german = LanguageGuess.isGerman(spelled)),
+        )
         val before = ic.getTextBeforeCursor(CONTEXT_CHARS, 0)?.toString().orEmpty()
         val out = TextInserter.prepare(before, replaced)
         if (out.isEmpty()) return false
@@ -375,9 +372,9 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun canRecord(info: EditorInfo?): Boolean =
-        hasMicPermission() && !(info != null && PanelLogic.isPasswordField(info.inputType))
+        hasMicPermission() && transcriber.modelDownloaded && !(info != null && PanelLogic.isPasswordField(info.inputType))
 
-    /** Idle panel, or why it can't record here (password field, no permission). */
+    /** Idle panel, or why it can't record here (password field, no permission, no model). */
     private fun showReady(info: EditorInfo?) {
         setState(PanelState.IDLE)
         when {
@@ -385,16 +382,21 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
                 showMic(enabled = false)
                 setStatus(getString(R.string.status_password))
             }
-            !hasMicPermission() -> {
-                mic?.visibility = View.INVISIBLE
-                permissionButton?.visibility = View.VISIBLE
-                setStatus(getString(R.string.status_no_permission))
-            }
+            !hasMicPermission() -> showSetupButton(R.string.open_setup, R.string.status_no_permission)
+            !transcriber.modelDownloaded -> showSetupButton(R.string.open_setup_model, R.string.status_model_missing)
             else -> {
                 showMic(enabled = true)
                 setStatus(getString(R.string.status_idle))
             }
         }
+    }
+
+    /** The mic gives way to a button that opens the setup screen. */
+    private fun showSetupButton(label: Int, message: Int) {
+        mic?.visibility = View.INVISIBLE
+        permissionButton?.setText(label)
+        permissionButton?.visibility = View.VISIBLE
+        setStatus(getString(message))
     }
 
     private fun showMic(enabled: Boolean) {
@@ -419,19 +421,6 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
     private fun setStatus(text: String, error: Boolean = false) {
         status?.text = text
         status?.setTextColor(getColor(if (error) R.color.rf_error_text else R.color.rf_text_secondary))
-    }
-
-    private fun updateLanguageChip() {
-        val chip = languageChip ?: return
-        val label = getString(
-            when (prefs.language) {
-                "de" -> R.string.language_de
-                "en" -> R.string.language_en
-                else -> R.string.language_auto
-            }
-        )
-        chip.text = label
-        chip.contentDescription = getString(R.string.key_language, label)
     }
 
     private fun updateEnterKey(info: EditorInfo?) {

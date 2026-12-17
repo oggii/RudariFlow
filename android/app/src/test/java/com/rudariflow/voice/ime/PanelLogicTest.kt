@@ -54,25 +54,6 @@ class PanelLogicTest {
     }
 
     @Test
-    fun languageChipCycles() {
-        assertEquals("de", PanelLogic.nextLanguage("auto"))
-        assertEquals("en", PanelLogic.nextLanguage("de"))
-        assertEquals("auto", PanelLogic.nextLanguage("en"))
-        assertEquals("auto", PanelLogic.nextLanguage("xx"))
-    }
-
-    @Test
-    fun modelChoice() {
-        assertEquals(
-            "ggml-small-q8_0.bin",
-            PanelLogic.pickModel(listOf("ggml-base-q5_1.bin", "ggml-small-q8_0.bin", "notes.txt")),
-        )
-        assertEquals("ggml-base-q5_1.bin", PanelLogic.pickModel(listOf("ggml-small-q5_1.bin", "ggml-base-q5_1.bin")))
-        assertNull(PanelLogic.pickModel(listOf("readme.txt")))
-        assertNull(PanelLogic.pickModel(emptyList()))
-    }
-
-    @Test
     fun modelFreedOnRealMemoryPressureOnly() {
         // Levels of ComponentCallbacks2: RUNNING_MODERATE 5, RUNNING_LOW 10, RUNNING_CRITICAL 15,
         // UI_HIDDEN 20, BACKGROUND 40, MODERATE 60, COMPLETE 80.

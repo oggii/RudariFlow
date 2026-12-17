@@ -13,7 +13,9 @@
     <string name="status_mic_busy">Mikrofon wird verwendet</string>
     <string name="status_password">Nicht in Passwortfeldern</string>
     <string name="status_no_permission">RudariFlow braucht das Mikrofon</string>
-    <string name="status_model_failed">Das Sprachmodell lässt sich nicht laden. RudariFlow neu installieren.</string>
+    <string name="status_model_failed">Das Sprachmodell lässt sich nicht laden. RudariFlow öffnen und den Download prüfen.</string>
+    <string name="status_model_missing">Sprachmodell nicht heruntergeladen</string>
+    <string name="open_setup_model">RudariFlow öffnen</string>
     <string name="status_failed">Transkription fehlgeschlagen</string>
     <string name="status_max_length">2-Minuten-Grenze erreicht</string>
 
@@ -24,10 +26,6 @@
     <string name="key_backspace">Löschen</string>
     <string name="key_enter">Eingabe</string>
     <string name="key_keyboard">Zurück zur Tastatur</string>
-    <string name="key_language">Sprache: %1$s. Tippen zum Wechseln.</string>
-    <string name="language_auto">Auto</string>
-    <string name="language_de">DE</string>
-    <string name="language_en">EN</string>
     <string name="open_setup">Mikrofon erlauben</string>
 
     <string name="setup_title">RudariFlow Sprachtastatur</string>

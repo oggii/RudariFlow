@@ -63,17 +63,6 @@
             android:src="@drawable/ic_keyboard" />
 
         <TextView
-            android:id="@+id/language"
-            android:layout_width="60dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/key_bg"
-            android:gravity="center"
-            android:textColor="@color/rf_text"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
             android:id="@+id/space"
             android:layout_width="0dp"
             android:layout_height="match_parent"

@@ -8,23 +8,22 @@ import com.rudariflow.voice.ime.Transcriber
 import com.rudariflow.voice.text.TextInserter
 
 /**
- * Debug only: runs the keyboard's Transcriber (model load, trimmed window,
- * full-window fallback, silence skip) on the bundled clips plus a silent
- * clip, without the microphone. Logs to RFIme (the transcriber's DICTATION
- * lines) and RFCheck (outcomes). Start over adb:
+ * Debug only: runs the keyboard's Transcriber (model load, silence skip) on
+ * the bundled clips plus a silent clip, without the microphone. Logs to RFIme
+ * (the transcriber's DICTATION lines) and RFCheck (outcomes). Start over adb:
  *
- *   adb shell am start -n com.rudariflow.voice/.bench.TranscriberCheckActivity --es language auto
+ *   adb shell am start -n com.rudariflow.voice/.bench.TranscriberCheckActivity
  */
 class TranscriberCheckActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val language = intent.getStringExtra("language") ?: "auto"
         val t = Transcriber.get(applicationContext)
-        val clips = assets.list("clips").orEmpty().filter { it.endsWith(".wav") }.sorted().map { name ->
-            name to WavReader.read(assets.open("clips/$name").use { it.readBytes() }).samples
-        } + listOf("silence-3s" to FloatArray(48_000))
-        Log.i(TAG, "START language=$language clips=${clips.map { it.first }}")
+        val clips = (assets.list("clips").orEmpty().map { "clips/$it" } + assets.list("clips_short").orEmpty().map { "clips_short/$it" })
+            .filter { it.endsWith(".wav") }.sorted().map { path ->
+                path to WavReader.read(assets.open(path).use { it.readBytes() }).samples
+            } + listOf("silence-3s" to FloatArray(48_000))
+        Log.i(TAG, "START downloaded=${t.modelDownloaded} clips=${clips.map { it.first }}")
         // Like the panel: transcription is requested right away, the model loads first.
         t.preload()
         fun next(i: Int) {
@@ -34,7 +33,7 @@ class TranscriberCheckActivity : Activity() {
             }
             val (name, pcm) = clips[i]
             val queued = System.currentTimeMillis()
-            t.transcribe(pcm, language, "", onStarted = {
+            t.transcribe(pcm, onStarted = {
                 Log.i(TAG, "STARTED $name after ${System.currentTimeMillis() - queued} ms (model ${t.modelState})")
             }) { outcome ->
                 val shown = if (outcome is Transcriber.Outcome.Text) TextInserter.prepare("", outcome.text) else ""

@@ -15,7 +15,9 @@
     <string name="status_mic_busy">Microphone in use</string>
     <string name="status_password">Not in password fields</string>
     <string name="status_no_permission">RudariFlow needs the microphone</string>
-    <string name="status_model_failed">The speech model could not be loaded. Reinstall RudariFlow.</string>
+    <string name="status_model_failed">The speech model could not be loaded. Open RudariFlow and check the download.</string>
+    <string name="status_model_missing">Speech model not downloaded</string>
+    <string name="open_setup_model">Open RudariFlow</string>
     <string name="status_failed">Transcription failed</string>
     <string name="status_max_length">2-minute limit reached</string>
 
@@ -27,10 +29,6 @@
     <string name="key_backspace">Delete</string>
     <string name="key_enter">Enter</string>
     <string name="key_keyboard">Back to the keyboard</string>
-    <string name="key_language">Language: %1$s. Tap to change.</string>
-    <string name="language_auto">Auto</string>
-    <string name="language_de">DE</string>
-    <string name="language_en">EN</string>
     <string name="open_setup">Allow microphone</string>
 
     <!-- Setup (placeholder until the full setup screen) -->

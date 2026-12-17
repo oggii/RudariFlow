@@ -2,45 +2,47 @@ package com.rudariflow.voice.ime
 
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.rudariflow.voice.audio.SpeechLevel
-import com.rudariflow.voice.whisper.DecodePolicy
-import com.rudariflow.voice.whisper.Transcript
-import com.rudariflow.voice.whisper.WhisperBudgetException
-import com.rudariflow.voice.whisper.WhisperEngine
+import com.rudariflow.voice.model.ModelCatalog
+import com.rudariflow.voice.model.ModelStore
+import com.rudariflow.voice.speech.SherpaEngine
+import com.rudariflow.voice.speech.SpeechEngine
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Runs Whisper for the keyboard: loads the bundled model in the background,
- * transcribes one dictation at a time (a fast pass on a trimmed encoder
- * window, a wider window when that pass looks wrong or runs too long) and
- * frees the model after a while unused or under memory pressure.
+ * Runs the speech model for the keyboard: loads it in the background,
+ * transcribes one dictation at a time and frees the model after a while
+ * unused or under memory pressure.
  *
  * One instance per process ([get]): Android destroys the input method
  * service whenever another keyboard takes over, and the model must survive
- * that. Dictations are queued in order on one control thread; none is
- * dropped unless its owner cancels it. Results arrive on the main thread.
+ * that. Dictations are queued in order on one control thread, which is the
+ * only thread that touches the engine; none is dropped unless its owner
+ * cancels it. Results arrive on the main thread.
  */
-class Transcriber private constructor(private val assets: AssetManager) {
+class Transcriber private constructor(
+    private val engine: SpeechEngine,
+    private val downloaded: () -> Boolean,
+) {
     sealed class Outcome {
         data class Text(
             val text: String,
-            val language: String,
-            /** Whisper time including a retry, ms. */
+            /** Speech model time, ms. */
             val millis: Long,
-            val fallbackUsed: Boolean,
         ) : Outcome()
 
         /** Silence, noise, or only sound annotations: nothing to insert. */
         data object NoSpeech : Outcome()
 
+        /** [modelMissing]: the model is not downloaded or could not be loaded; otherwise the transcription failed. */
         data class Failed(val modelMissing: Boolean, val detail: String) : Outcome()
     }
 
@@ -52,19 +54,17 @@ class Transcriber private constructor(private val assets: AssetManager) {
         internal var cancelled = false
     }
 
-    private val engine = WhisperEngine()
     private val main = Handler(Looper.getMainLooper())
 
     /** Drives the blocking engine calls in order: load, transcribe, unload. */
-    private val control: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "transcriber") }
+    private val control: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "transcriber").apply { priority = Thread.MAX_PRIORITY }
+    }
 
     private val jobIds = AtomicInteger()
 
     /** Dictations queued or running. */
     private val pending = AtomicInteger()
-
-    @Volatile
-    private var running: Job? = null
 
     @Volatile
     var modelState = ModelState.NOT_LOADED
@@ -80,6 +80,9 @@ class Transcriber private constructor(private val assets: AssetManager) {
 
     /** True while a dictation is queued or being transcribed. */
     val isBusy: Boolean get() = pending.get() > 0
+
+    /** The speech model's files are on the phone. */
+    val modelDownloaded: Boolean get() = downloaded()
 
     /** The keyboard panel is showing: keep the model, load it if needed. */
     fun onPanelShown() {
@@ -103,18 +106,11 @@ class Transcriber private constructor(private val assets: AssetManager) {
     }
 
     /**
-     * Queues [pcm] (16 kHz mono) in [language] ("auto", "de", "en") with the
-     * dictionary [prompt]. [onStarted] runs (main thread) when Whisper starts,
-     * i.e. after a pending model load or an earlier dictation; [onDone] gets
-     * the outcome unless the job was cancelled.
+     * Queues [pcm] (16 kHz mono). [onStarted] runs (main thread) when the
+     * model starts on it, i.e. after a pending model load or an earlier
+     * dictation; [onDone] gets the outcome unless the job was cancelled.
      */
-    fun transcribe(
-        pcm: FloatArray,
-        language: String,
-        prompt: String,
-        onStarted: () -> Unit,
-        onDone: (Outcome) -> Unit,
-    ): Job {
+    fun transcribe(pcm: FloatArray, onStarted: () -> Unit, onDone: (Outcome) -> Unit): Job {
         main.removeCallbacks(releaseIdle)
         uses.incrementAndGet()
         val job = Job(jobIds.incrementAndGet())
@@ -122,11 +118,9 @@ class Transcriber private constructor(private val assets: AssetManager) {
         if (ahead > 0) Log.i(TAG, "DICTATION #${job.id} queued behind $ahead")
         control.execute {
             try {
-                running = job
-                val outcome = run(job, pcm, language, prompt) { post(job, onStarted) }
+                val outcome = run(job, pcm) { post(job, onStarted) }
                 if (outcome != null) post(job) { onDone(outcome) }
             } finally {
-                running = null
                 pending.decrementAndGet()
             }
         }
@@ -138,7 +132,6 @@ class Transcriber private constructor(private val assets: AssetManager) {
         if (job.cancelled) return
         job.cancelled = true
         Log.i(TAG, "DICTATION #${job.id} cancelled: $reason")
-        if (running === job) engine.abort()
     }
 
     /** Frees the model after [KEEP_MODEL_MS] unless it is used again before. */
@@ -161,31 +154,33 @@ class Transcriber private constructor(private val assets: AssetManager) {
         }
     }
 
-    private fun ensureLoaded(): String? {
+    /** On the control thread; null when the model is loaded. */
+    private fun ensureLoaded(): Outcome.Failed? {
         if (engine.isLoaded) {
             modelState = ModelState.LOADED
             return null
         }
+        if (!downloaded()) {
+            modelState = ModelState.FAILED
+            return Outcome.Failed(modelMissing = true, detail = "the speech model is not downloaded")
+        }
         modelState = ModelState.LOADING
-        val name = PanelLogic.pickModel(assets.list("models")?.toList().orEmpty())
-            ?: return "no model in the APK".also { modelState = ModelState.FAILED }
         return try {
-            val ms = engine.load(assets, "models/$name")
+            val ms = engine.load()
             modelState = ModelState.LOADED
-            Log.i(TAG, "model loaded: $name in $ms ms")
+            Log.i(TAG, "model loaded in $ms ms")
             null
         } catch (e: Exception) {
             modelState = ModelState.FAILED
-            Log.e(TAG, "model load failed: $name", e)
-            "could not load $name: ${e.message}"
+            Log.e(TAG, "model load failed", e)
+            Outcome.Failed(modelMissing = true, detail = e.message ?: e.toString())
         }
     }
 
     /** On the control thread; null when cancelled. */
-    private fun run(job: Job, pcm: FloatArray, language: String, prompt: String, started: () -> Unit): Outcome? {
+    private fun run(job: Job, pcm: FloatArray, started: () -> Unit): Outcome? {
         if (job.cancelled) return null
-        val loadError = ensureLoaded()
-        if (loadError != null) return Outcome.Failed(modelMissing = true, detail = loadError)
+        ensureLoaded()?.let { return it }
         if (job.cancelled) return null
         started()
 
@@ -196,60 +191,22 @@ class Transcriber private constructor(private val assets: AssetManager) {
             return Outcome.NoSpeech
         }
         val start = SystemClock.elapsedRealtime()
-        val fast = DecodePolicy.fastPass(pcm.size)
-        var first: Transcript? = null
-        var firstMs: Long
-        var why: String? = null
-        try {
-            first = engine.transcribe(pcm, language, prompt, fast)
-            firstMs = first.millis
-            when {
-                DecodePolicy.hitTokenCap(first.lastPassTokens, fast.maxTokens) -> why = "token_cap"
-                Plausibility.looksRepetitive(first.text) -> why = "repetition"
-                Plausibility.needsFullWindow(first.text, speechS, fast.audioCtx < DecodePolicy.FULL_AUDIO_CTX) ->
-                    why = "implausible"
-            }
-        } catch (e: WhisperBudgetException) {
-            if (job.cancelled) return null
-            firstMs = e.millis
-            why = "budget"
+        val text = try {
+            engine.transcribe(pcm)
         } catch (e: Exception) {
             if (job.cancelled) return null
             Log.e(TAG, "transcription failed", e)
             return Outcome.Failed(modelMissing = false, detail = e.message ?: e.toString())
         }
         if (job.cancelled) return null
-
-        var result = first
-        var retryMs = 0L
-        // A fast pass on the full window (long recordings) has nothing wider to retry with.
-        if (why != null && fast.audioCtx >= DecodePolicy.FULL_AUDIO_CTX && first != null) why = null
-        if (why != null) {
-            try {
-                val retry = engine.transcribe(pcm, language, prompt, DecodePolicy.fallbackPass(pcm.size))
-                retryMs = retry.millis
-                if (retry.text.isNotBlank() || result == null) result = retry
-            } catch (e: Exception) {
-                if (job.cancelled) return null
-                Log.e(TAG, "retry transcription failed", e)
-                if (result == null) return Outcome.Failed(modelMissing = false, detail = e.message ?: e.toString())
-            }
-            if (job.cancelled) return null
-        }
-        result!!
         val total = SystemClock.elapsedRealtime() - start
         Log.i(
             TAG,
-            ("DICTATION #%d audio_s=%.2f speech_s=%.2f lang=%s detected=%s audio_ctx=%d trimmed_ms=%d tokens=%d/%d " +
-                "fallback=%s retry_ctx=%d retry_ms=%d total_ms=%d words=%d/%d").format(
-                job.id, audioS, speechS, language, result.language, fast.audioCtx, firstMs,
-                first?.lastPassTokens ?: -1, fast.maxTokens, why ?: "no",
-                if (why != null) DecodePolicy.fallbackAudioCtx(pcm.size) else 0, retryMs, total,
-                first?.let { Plausibility.wordCount(it.text) } ?: -1, Plausibility.wordCount(result.text),
+            "DICTATION #%d audio_s=%.2f speech_s=%.2f total_ms=%d words=%d".format(
+                job.id, audioS, speechS, total, Plausibility.wordCount(text),
             ),
         )
-        return if (result.text.isBlank() || Plausibility.isNonSpeech(result.text)) Outcome.NoSpeech
-        else Outcome.Text(result.text, result.language, total, why != null)
+        return if (text.isBlank() || Plausibility.isNonSpeech(text)) Outcome.NoSpeech else Outcome.Text(text, total)
     }
 
     private fun post(job: Job, block: () -> Unit) {
@@ -283,9 +240,13 @@ class Transcriber private constructor(private val assets: AssetManager) {
         /** The process-wide transcriber (created on first use). */
         fun get(context: Context): Transcriber =
             instance ?: synchronized(this) {
-                instance ?: Transcriber(context.applicationContext.assets).also {
-                    context.applicationContext.registerComponentCallbacks(it.memoryCallbacks)
-                    instance = it
+                instance ?: run {
+                    val app = context.applicationContext
+                    val store = ModelStore(File(app.filesDir, "models"))
+                    Transcriber(SherpaEngine(store)) { store.isReady(ModelCatalog.SPEECH) }.also {
+                        app.registerComponentCallbacks(it.memoryCallbacks)
+                        instance = it
+                    }
                 }
             }
     }
