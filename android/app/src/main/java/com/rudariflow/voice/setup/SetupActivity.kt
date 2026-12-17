@@ -6,8 +6,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
 import android.util.Log
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
@@ -25,12 +29,13 @@ import com.rudariflow.voice.model.ModelCatalog
 import com.rudariflow.voice.model.ModelDownloads
 import com.rudariflow.voice.model.ModelSet
 import com.rudariflow.voice.model.ModelStore
+import com.rudariflow.voice.text.Dictionary
 import com.rudariflow.voice.text.Prefs
 
 /**
- * Minimal setup screen: microphone permission, the model downloads, what is
- * in memory, keyboard settings, a test field. The full setup and settings
- * screen replaces it later.
+ * Setup and settings on one screen: microphone permission, the model
+ * downloads, what is in memory, keyboard settings, a test field, then the
+ * switches and the dictionary.
  */
 class SetupActivity : Activity() {
     private lateinit var micButton: Button
@@ -41,6 +46,7 @@ class SetupActivity : Activity() {
     private lateinit var rows: List<ModelRow>
     private lateinit var memoryStatus: TextView
     private lateinit var unloadButton: Button
+    private lateinit var aiSwitch: Switch
     private val onDownload: () -> Unit = { refreshModels() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,17 +96,40 @@ class SetupActivity : Activity() {
             topMargin = dp(8)
         })
 
-        // Off by default: the panel stays for the next dictation. (Placeholder until the settings screen.)
         val prefs = Prefs(this)
-        column.addView(Switch(this).apply {
-            text = getString(R.string.setup_switch_back)
+        column.addView(text(getString(R.string.setup_settings_title), 20f, R.color.rf_text, top = 36))
+        aiSwitch = switch(R.string.setup_ai, prefs.aiCleanup) { on ->
+            prefs.aiCleanup = on
+            // Off: the model leaves memory now, not after the idle time.
+            if (!on) Polisher.get(this).release("AI switched off")
+        }
+        column.addView(aiSwitch)
+        column.addView(switch(R.string.setup_auto_start, prefs.autoStart) { prefs.autoStart = it })
+        column.addView(switch(R.string.setup_swiss, prefs.swissSpelling) { prefs.swissSpelling = it })
+        column.addView(switch(R.string.setup_switch_back, prefs.switchBack) { prefs.switchBack = it })
+
+        column.addView(text(getString(R.string.setup_dictionary_title), 17f, R.color.rf_text, top = 28))
+        column.addView(text(getString(R.string.setup_dictionary_note), 15f, R.color.rf_text_secondary, top = 4))
+        column.addView(EditText(this).apply {
+            hint = getString(R.string.setup_dictionary_hint)
             setTextColor(getColor(R.color.rf_text))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            isChecked = prefs.switchBack
-            setOnCheckedChangeListener { _, on -> prefs.switchBack = on }
-            minHeight = dp(48)
+            setHintTextColor(getColor(R.color.rf_text_secondary))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 4
+            gravity = Gravity.TOP
+            setText(Dictionary.terms(prefs.dictionary).joinToString("\n"))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
+                override fun afterTextChanged(s: Editable?) {
+                    prefs.dictionary = Dictionary.terms(listOf(s?.toString().orEmpty()))
+                }
+            })
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(28)
+            topMargin = dp(8)
         })
 
         setContentView(ScrollView(this).apply {
@@ -119,6 +148,8 @@ class SetupActivity : Activity() {
         refresh()
         refreshModels()
         refreshMemory()
+        // The chip in the panel may have changed it meanwhile.
+        aiSwitch.isChecked = Prefs(this).aiCleanup
     }
 
     override fun onPause() {
@@ -243,6 +274,18 @@ class SetupActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(48),
         ).apply { topMargin = dp(10) }
+    }
+
+    private fun switch(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
+        text = getString(label)
+        setTextColor(getColor(R.color.rf_text))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        isChecked = checked
+        setOnCheckedChangeListener { _, on -> onChange(on) }
+        minHeight = dp(48)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(8) }
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(

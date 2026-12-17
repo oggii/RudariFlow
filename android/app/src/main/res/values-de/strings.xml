@@ -61,5 +61,12 @@
     <string name="setup_ime_done">RudariFlow Sprache ist eingeschaltet</string>
     <string name="setup_test_step">4. Ausprobieren: ins Feld tippen, dann die Mikrofontaste der Tastatur</string>
     <string name="setup_test_hint">Testfeld</string>
+    <string name="setup_settings_title">Einstellungen</string>
+    <string name="setup_ai">KI-Korrektur (Gemma) nach jedem Diktat</string>
+    <string name="setup_auto_start">Aufnahme starten, wenn das Panel aufgeht</string>
+    <string name="setup_swiss">Schweizer Schreibweise (ss statt ß)</string>
+    <string name="setup_dictionary_title">Wörterbuch</string>
+    <string name="setup_dictionary_note">Namen und Begriffe, so geschrieben, wie du sie willst. Einer pro Zeile. Wird beim Tippen gespeichert.</string>
+    <string name="setup_dictionary_hint">GitHub</string>
     <string name="setup_switch_back">Nach jedem Diktat zur vorherigen Tastatur zurückkehren</string>
 </resources>

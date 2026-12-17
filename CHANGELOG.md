@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Android voice keyboard, version 2** (`android/`, see `android/README.md`): Parakeet TDT 0.6b v3
+  through sherpa-onnx replaces Whisper (10 s of speech in about 0.4 s on a Pixel 10 Pro), and an
+  optional on-device AI correction with Gemma 4 E2B polishes each dictation: the raw text appears
+  at once as a draft and is replaced about a second later. Models are downloaded in the app.
+  Settings for the correction, auto-start, Swiss spelling and a dictionary; the correction is
+  skipped for very short dictations and in battery saver mode.
+
+### Removed
+- Android: whisper.cpp, its native build and the bundled Whisper model; the language chip
+  (Parakeet detects the language itself).
+
 ## [0.14.1] - 2026-10-02 - Sound hotkeys on/off, loops, two columns
 
 Tested on an NVIDIA GeForce RTX 5080 with a Ryzen 9 7900X.

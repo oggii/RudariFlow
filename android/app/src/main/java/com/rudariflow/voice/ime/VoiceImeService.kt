@@ -125,6 +125,10 @@ class VoiceImeService : InputMethodService(), Recorder.Listener {
                 if (!prefs.aiCleanup) polisher.release("AI chip off")
                 updateAiChip()
             }
+            setOnLongClickListener {
+                openSetup()
+                true
+            }
         }
         view.findViewById<View>(R.id.space).setOnClickListener {
             tap(it)

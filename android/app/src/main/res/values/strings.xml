@@ -65,5 +65,12 @@
     <string name="setup_ime_done">RudariFlow voice is on</string>
     <string name="setup_test_step">4. Try it: tap the field, then the keyboard’s mic key</string>
     <string name="setup_test_hint">Test field</string>
+    <string name="setup_settings_title">Settings</string>
+    <string name="setup_ai">AI correction (Gemma) after each dictation</string>
+    <string name="setup_auto_start">Start recording when the panel opens</string>
+    <string name="setup_swiss">Swiss spelling (ss instead of ß)</string>
+    <string name="setup_dictionary_title">Dictionary</string>
+    <string name="setup_dictionary_note">Names and terms, written the way you want them. One per line. Saved as you type.</string>
+    <string name="setup_dictionary_hint">GitHub</string>
     <string name="setup_switch_back">Return to the previous keyboard after each dictation</string>
 </resources>
