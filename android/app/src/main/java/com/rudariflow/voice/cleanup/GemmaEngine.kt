@@ -16,15 +16,17 @@ import java.io.File
 
 /**
  * Gemma 4 E2B through LiteRT-LM on the CPU, set up as measured on the Pixel
- * 10 Pro: the system prompt is read when the conversation is created
- * ([prepare], during the recording) and speculative decoding is on. One
- * conversation per dictation, so no dictation sees another.
+ * 10 Pro: speculative decoding is on, and the system prompt is read once into
+ * a template conversation ([prepare]) that is copied for every dictation.
+ * Reading it costs about 5 s of CPU time, a copy almost none, and no
+ * dictation sees another.
  */
 @OptIn(ExperimentalApi::class)
 class GemmaEngine(private val store: ModelStore, private val cacheDir: File) : CleanupEngine {
     private var engine: Engine? = null
-    private var ready: Conversation? = null
-    private var readyFor: List<String>? = null
+    /** Has read the instructions for [templateFor]; never sent a dictation itself. */
+    private var template: Conversation? = null
+    private var templateFor: List<String>? = null
 
     @Volatile
     private var running: Conversation? = null
@@ -54,17 +56,19 @@ class GemmaEngine(private val store: ModelStore, private val cacheDir: File) : C
     }
 
     override fun prepare(dictionary: List<String>) {
-        if (ready != null && readyFor == dictionary) return
-        dropReady()
-        ready = create(dictionary)
-        readyFor = dictionary
+        if (template != null && templateFor == dictionary) return
+        dropTemplate()
+        template = create(dictionary)
+        templateFor = dictionary
     }
 
     override fun polish(spoken: String, language: String?, dictionary: List<String>): String {
-        if (readyFor != dictionary) dropReady()
-        val conversation = ready ?: create(dictionary)
-        ready = null
-        readyFor = null
+        prepare(dictionary)
+        val conversation = try {
+            template!!.clone()
+        } catch (e: Throwable) {
+            throw CleanupException("could not copy the prepared conversation: ${e.message}", e)
+        }
         running = conversation
         try {
             return conversation.sendMessage(CleanupPrompt.user(spoken, language)).toString()
@@ -81,7 +85,7 @@ class GemmaEngine(private val store: ModelStore, private val cacheDir: File) : C
     }
 
     override fun unload() {
-        dropReady()
+        dropTemplate()
         runCatching { engine?.close() }
         engine = null
     }
@@ -99,10 +103,10 @@ class GemmaEngine(private val store: ModelStore, private val cacheDir: File) : C
         )
     }
 
-    private fun dropReady() {
-        runCatching { ready?.close() }
-        ready = null
-        readyFor = null
+    private fun dropTemplate() {
+        runCatching { template?.close() }
+        template = null
+        templateFor = null
     }
 
     private companion object {
