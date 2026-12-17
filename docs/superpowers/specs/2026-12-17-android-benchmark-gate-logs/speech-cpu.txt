@@ -1,0 +1,38 @@
+--------- beginning of main
+12-17 19:11:22.419 15918 15941 I RFSpeech: START model=parakeet_tdt_0.6b_v3_5s_i8_stateful.litertlm delegate=cpu runs=3 rss_mb=227 peak_rss_mb=227 native_heap_mb=4
+12-17 19:11:23.467 15918 15941 I RFSpeech: LOAD ms=1047 rss_mb=312 peak_rss_mb=312 native_heap_mb=47
+12-17 19:11:23.468 15918 15941 I RFSpeech: PREWARM ms=0 rss_mb=312 peak_rss_mb=312 native_heap_mb=47
+12-17 19:11:25.855 15918 15941 I RFSpeech: RESULT set=clips clip=de audio_s=12.24 run=1 ms=2112 rtf=0.173 wer=0.037 thermal=0 text=Hallo Anna, ich komme heute etwas später nach Hause, weil das Meeting länger dauert. Kannst du bitte die bitte Kinder um halb fünf vom Kindergarten abholen? Danke dir.
+12-17 19:11:27.454 15918 15941 I RFSpeech: RESULT set=clips clip=de audio_s=12.24 run=2 ms=1596 rtf=0.130 wer=0.037 thermal=0 text=Hallo Anna, ich komme heute etwas später nach Hause, weil das Meeting länger dauert. Kannst du bitte die bitte Kinder um halb fünf vom Kindergarten abholen? Danke dir.
+12-17 19:11:29.032 15918 15941 I RFSpeech: RESULT set=clips clip=de audio_s=12.24 run=3 ms=1576 rtf=0.129 wer=0.037 thermal=0 text=Hallo Anna, ich komme heute etwas später nach Hause, weil das Meeting länger dauert. Kannst du bitte die bitte Kinder um halb fünf vom Kindergarten abholen? Danke dir.
+12-17 19:11:30.500 15918 15941 I RFSpeech: RESULT set=clips clip=de_noisy audio_s=12.24 run=1 ms=1466 rtf=0.120 wer=0.074 thermal=0 text=Hallo Anna, ich komme heute etwas später nach Hause, weil das Meeting Das länger dauert. Kannst du bitte die bitte Kinder um halb fünf vom Kindergarten abholen? Danke dir!
+12-17 19:11:32.071 15918 15941 I RFSpeech: RESULT set=clips clip=de_noisy audio_s=12.24 run=2 ms=1569 rtf=0.128 wer=0.074 thermal=0 text=Hallo Anna, ich komme heute etwas später nach Hause, weil das Meeting Das länger dauert. Kannst du bitte die bitte Kinder um halb fünf vom Kindergarten abholen? Danke dir!
+12-17 19:11:33.673 15918 15941 I RFSpeech: RESULT set=clips clip=de_noisy audio_s=12.24 run=3 ms=1599 rtf=0.131 wer=0.074 thermal=0 text=Hallo Anna, ich komme heute etwas später nach Hause, weil das Meeting Das länger dauert. Kannst du bitte die bitte Kinder um halb fünf vom Kindergarten abholen? Danke dir!
+12-17 19:11:35.006 15918 15941 I RFSpeech: RESULT set=clips clip=en audio_s=11.15 run=1 ms=1330 rtf=0.119 wer=0.034 thermal=0 text=Hi Mark, thanks for sending the report this morning. The numbers The look fine, but could we move our call to Thursday afternoon? Let me know what works for you.
+12-17 19:11:36.296 15918 15941 I RFSpeech: RESULT set=clips clip=en audio_s=11.15 run=2 ms=1288 rtf=0.115 wer=0.034 thermal=0 text=Hi Mark, thanks for sending the report this morning. The numbers The look fine, but could we move our call to Thursday afternoon? Let me know what works for you.
+12-17 19:11:37.588 15918 15941 I RFSpeech: RESULT set=clips clip=en audio_s=11.15 run=3 ms=1290 rtf=0.116 wer=0.034 thermal=0 text=Hi Mark, thanks for sending the report this morning. The numbers The look fine, but could we move our call to Thursday afternoon? Let me know what works for you.
+12-17 19:11:38.909 15918 15941 I RFSpeech: RESULT set=clips clip=en_noisy audio_s=11.15 run=1 ms=1318 rtf=0.118 wer=0.034 thermal=0 text=Hi Mark, thanks for sending the report this morning. The numbers The look fine, but could we move our call to Thursday afternoon? Let me know what works for you.
+12-17 19:11:40.221 15918 15941 I RFSpeech: RESULT set=clips clip=en_noisy audio_s=11.15 run=2 ms=1310 rtf=0.117 wer=0.034 thermal=0 text=Hi Mark, thanks for sending the report this morning. The numbers The look fine, but could we move our call to Thursday afternoon? Let me know what works for you.
+12-17 19:11:41.518 15918 15941 I RFSpeech: RESULT set=clips clip=en_noisy audio_s=11.15 run=3 ms=1294 rtf=0.116 wer=0.034 thermal=0 text=Hi Mark, thanks for sending the report this morning. The numbers The look fine, but could we move our call to Thursday afternoon? Let me know what works for you.
+12-17 19:11:41.673 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_danke_2.35 audio_s=2.35 run=1 ms=153 rtf=0.065 wer=0.000 thermal=0 text=Danke dir.
+12-17 19:11:41.821 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_danke_2.35 audio_s=2.35 run=2 ms=146 rtf=0.062 wer=0.000 thermal=0 text=Danke dir.
+12-17 19:11:41.964 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_danke_2.35 audio_s=2.35 run=3 ms=142 rtf=0.060 wer=0.000 thermal=0 text=Danke dir.
+12-17 19:11:42.113 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_hallo_2.2 audio_s=2.20 run=1 ms=149 rtf=0.068 wer=0.000 thermal=0 text=Hallo Anna.
+12-17 19:11:42.261 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_hallo_2.2 audio_s=2.20 run=2 ms=146 rtf=0.066 wer=0.000 thermal=0 text=Hallo Anna.
+12-17 19:11:42.409 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_hallo_2.2 audio_s=2.20 run=3 ms=146 rtf=0.066 wer=0.000 thermal=0 text=Hallo Anna.
+12-17 19:11:42.567 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_head_2.2 audio_s=2.20 run=1 ms=157 rtf=0.071 wer=0.500 thermal=0 text=Hallo Anna, ich komme heute etwas
+12-17 19:11:42.722 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_head_2.2 audio_s=2.20 run=2 ms=154 rtf=0.070 wer=0.500 thermal=0 text=Hallo Anna, ich komme heute etwas
+12-17 19:11:42.877 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_head_2.2 audio_s=2.20 run=3 ms=153 rtf=0.070 wer=0.500 thermal=0 text=Hallo Anna, ich komme heute etwas
+12-17 19:11:43.034 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_komme_2.9 audio_s=2.90 run=1 ms=156 rtf=0.054 wer=0.400 thermal=0 text=Ich komme heute etwas später nach Hause.
+12-17 19:11:43.187 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_komme_2.9 audio_s=2.90 run=2 ms=151 rtf=0.052 wer=0.400 thermal=0 text=Ich komme heute etwas später nach Hause.
+12-17 19:11:43.344 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_komme_2.9 audio_s=2.90 run=3 ms=155 rtf=0.053 wer=0.400 thermal=0 text=Ich komme heute etwas später nach Hause.
+12-17 19:11:43.495 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_noisy_danke_2.2 audio_s=2.20 run=1 ms=150 rtf=0.068 wer=0.000 thermal=0 text=Danke dir.
+12-17 19:11:43.639 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_noisy_danke_2.2 audio_s=2.20 run=2 ms=142 rtf=0.065 wer=0.000 thermal=0 text=Danke dir.
+12-17 19:11:43.783 15918 15941 I RFSpeech: RESULT set=clips_short clip=de_noisy_danke_2.2 audio_s=2.20 run=3 ms=143 rtf=0.065 wer=0.000 thermal=0 text=Danke dir.
+12-17 19:11:43.933 15918 15941 I RFSpeech: RESULT set=clips_short clip=en_himark_2.2 audio_s=2.20 run=1 ms=149 rtf=0.068 wer=0.000 thermal=0 text=Hi Mark.
+12-17 19:11:44.076 15918 15941 I RFSpeech: RESULT set=clips_short clip=en_himark_2.2 audio_s=2.20 run=2 ms=141 rtf=0.064 wer=0.000 thermal=0 text=Hi Mark.
+12-17 19:11:44.225 15918 15941 I RFSpeech: RESULT set=clips_short clip=en_himark_2.2 audio_s=2.20 run=3 ms=148 rtf=0.067 wer=0.000 thermal=0 text=Hi Mark.
+12-17 19:11:44.382 15918 15941 I RFSpeech: RESULT set=clips_short clip=en_letme_2.45 audio_s=2.45 run=1 ms=155 rtf=0.063 wer=0.000 thermal=0 text=Let me know what works for you.
+12-17 19:11:44.533 15918 15941 I RFSpeech: RESULT set=clips_short clip=en_letme_2.45 audio_s=2.45 run=2 ms=150 rtf=0.061 wer=0.000 thermal=0 text=Let me know what works for you.
+12-17 19:11:44.682 15918 15941 I RFSpeech: RESULT set=clips_short clip=en_letme_2.45 audio_s=2.45 run=3 ms=147 rtf=0.060 wer=0.000 thermal=0 text=Let me know what works for you.
+12-17 19:11:44.683 15918 15941 I RFSpeech: DONE rss_mb=948 peak_rss_mb=956 native_heap_mb=100
